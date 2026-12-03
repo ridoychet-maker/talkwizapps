@@ -70,7 +70,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     final phone = phoneController.text.trim();
     if (phone.length < 10) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('সঠিক ফোন নম্বর দিন (যেমন: +8801XXXXXXXXX)')),
+        const SnackBar(content: Text('Enter a valid phone number (e.g. +8801XXXXXXXXX)')),
       );
       return;
     }
@@ -87,7 +87,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         if (!mounted) return;
         setState(() => isSending = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message ?? 'OTP পাঠানো যায়নি')),
+          SnackBar(content: Text(e.message ?? 'Failed to send OTP')),
         );
       },
       codeSent: (String verificationId, int? resendToken) {
@@ -121,7 +121,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             const Icon(Icons.phone_android, size: 64, color: green),
             const SizedBox(height: 16),
             const Text(
-              'আপনার ফোন নম্বর দিয়ে অ্যাকাউন্ট খুলুন বা লগইন করুন',
+              'Sign in or create an account with your phone number',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
@@ -192,7 +192,7 @@ class _OTPScreenState extends State<OTPScreen> {
     final code = otpController.text.trim();
     if (code.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('৬ সংখ্যার OTP কোড দিন')),
+        const SnackBar(content: Text('Enter the 6-digit OTP code')),
       );
       return;
     }
@@ -212,7 +212,7 @@ class _OTPScreenState extends State<OTPScreen> {
       if (!mounted) return;
       setState(() => isVerifying = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message ?? 'OTP যাচাই করা যায়নি')),
+        SnackBar(content: Text(e.message ?? 'OTP verification failed')),
       );
     }
   }
@@ -227,7 +227,7 @@ class _OTPScreenState extends State<OTPScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              '${widget.phoneNumber} নম্বরে পাঠানো OTP দিন',
+              'Enter the OTP sent to ${widget.phoneNumber}',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
@@ -507,10 +507,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget buildChats() {
     final visibleContacts = contacts.where((contact) {
-      if (selectedFilter == 'Favourites ⭐️') {
+      if (selectedFilter == 'Favourites') {
         return false;
       }
-      if (selectedFilter == 'Groups 👥') {
+      if (selectedFilter == 'Groups') {
         return false;
       }
       return true;
@@ -538,7 +538,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Icon(Icons.search, color: Colors.grey),
                   SizedBox(width: 10),
                   Text(
-                    'Ask Meta AI or Search',
+                    'Search chats or contacts',
                     style: TextStyle(color: Colors.grey),
                   ),
                 ],
@@ -552,8 +552,8 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             children: [
               buildFilter('All'),
-              buildFilter('Favourites ⭐️'),
-              buildFilter('Groups 👥'),
+              buildFilter('Favourites'),
+              buildFilter('Groups'),
             ],
           ),
         ),
@@ -562,7 +562,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: visibleContacts.isEmpty
               ? Center(
                   child: Text(
-                    selectedFilter == 'Groups 👥'
+                    selectedFilter == 'Groups'
                         ? 'No groups yet'
                         : 'No chats yet',
                     style: const TextStyle(color: Colors.grey),
@@ -684,7 +684,7 @@ class _SelectContactScreenState extends State<SelectContactScreen> {
               if (name.isEmpty || phone.length < 10) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('সঠিক নাম এবং ফোন নম্বর দিন'),
+                    content: Text('Please enter a valid name and phone number'),
                   ),
                 );
                 return;
@@ -993,7 +993,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
                 if (snapshot.hasError) {
                   return const Center(
-                    child: Text('মেসেজ লোড করতে সমস্যা হয়েছে'),
+                    child: Text('Failed to load messages'),
                   );
                 }
 
