@@ -12,6 +12,27 @@ Future<void> main() async {
 const green = Color(0xFF008751);
 const lightGreen = Color(0xFFF0F4F1);
 
+final db = FirebaseFirestore.instance;
+final auth = FirebaseAuth.instance;
+
+String phoneKey(String phone) =>
+    phone.replaceAll(RegExp(r'[^0-9]'), '');
+
+String normalizePhone(String value) {
+  String phone = value.trim().replaceAll(RegExp(r'[\s()-]'), '');
+
+  if (phone.startsWith('01') && phone.length == 11) {
+    return '+880${phone.substring(1)}';
+  }
+  if (phone.startsWith('880')) return '+$phone';
+  return phone;
+}
+
+String chatIdFor(String a, String b) {
+  final ids = [a, b]..sort();
+  return '${ids[0]}_${ids[1]}';
+}
+
 class TalkWizAppsApp extends StatelessWidget {
   const TalkWizAppsApp({super.key});
 
@@ -30,18 +51,14 @@ class TalkWizAppsApp extends StatelessWidget {
         ),
       ),
       home: StreamBuilder<User?>(
-        stream: FirebaseAuth.instance.authStateChanges(),
+        stream: auth.authStateChanges(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Scaffold(
-              body: Center(
-                child: CircularProgressIndicator(color: green),
-              ),
+              body: Center(child: CircularProgressIndicator(color: green)),
             );
           }
-          if (snapshot.hasData) {
-            return const HomeScreen();
-          }
+          if (snapshot.hasData) return const HomeScreen();
           return const PhoneLoginScreen();
         },
       ),
@@ -57,56 +74,70 @@ class PhoneLoginScreen extends StatefulWidget {
 }
 
 class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
-  final phoneController = TextEditingController(text: '+880');
-  bool isSending = false;
+  final controller = TextEditingController(text: '+880');
+  bool busy = false;
 
   @override
   void dispose() {
-    phoneController.dispose();
+    controller.dispose();
     super.dispose();
   }
 
   Future<void> sendOtp() async {
-    final phone = phoneController.text.trim();
-    if (phone.length < 10) {
+    final phone = normalizePhone(controller.text);
+
+    if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('সঠিক ফোন নম্বর দিন (যেমন: +8801XXXXXXXXX)')),
+        const SnackBar(content: Text('দেশের কোডসহ সঠিক ফোন নম্বর দিন।')),
       );
       return;
     }
 
-    setState(() => isSending = true);
+    setState(() => busy = true);
 
-    await FirebaseAuth.instance.verifyPhoneNumber(
-      phoneNumber: phone,
-      verificationCompleted: (PhoneAuthCredential credential) async {
-        await FirebaseAuth.instance.signInWithCredential(credential);
-        if (mounted) setState(() => isSending = false);
-      },
-      verificationFailed: (FirebaseAuthException e) {
-        if (!mounted) return;
-        setState(() => isSending = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message ?? 'OTP পাঠানো যায়নি')),
-        );
-      },
-      codeSent: (String verificationId, int? resendToken) {
-        if (!mounted) return;
-        setState(() => isSending = false);
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => OTPScreen(
-              verificationId: verificationId,
-              phoneNumber: phone,
+    try {
+      await auth.verifyPhoneNumber(
+        phoneNumber: phone,
+        verificationCompleted: (credential) async {
+          try {
+            await auth.signInWithCredential(credential);
+          } catch (e) {
+            debugPrint('Automatic verification failed: $e');
+          }
+          if (mounted) setState(() => busy = false);
+        },
+        verificationFailed: (e) {
+          if (!mounted) return;
+          setState(() => busy = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.message ?? 'OTP পাঠানো যায়নি')),
+          );
+        },
+        codeSent: (verificationId, resendToken) {
+          if (!mounted) return;
+          setState(() => busy = false);
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => OTPScreen(
+                verificationId: verificationId,
+                phoneNumber: phone,
+              ),
             ),
-          ),
+          );
+        },
+        codeAutoRetrievalTimeout: (_) {
+          if (mounted) setState(() => busy = false);
+        },
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('সমস্যা হয়েছে: $e')),
         );
-      },
-      codeAutoRetrievalTimeout: (String verificationId) {
-        if (mounted) setState(() => isSending = false);
-      },
-    );
+      }
+    }
   }
 
   @override
@@ -121,16 +152,16 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             const Icon(Icons.phone_android, size: 64, color: green),
             const SizedBox(height: 16),
             const Text(
-              'আপনার ফোন নম্বর দিয়ে অ্যাকাউন্ট খুলুন বা লগইন করুন',
+              'ফোন নম্বর দিয়ে TalkWizApps-এ প্রবেশ করুন',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 20),
             TextField(
-              controller: phoneController,
+              controller: controller,
               keyboardType: TextInputType.phone,
               decoration: InputDecoration(
-                labelText: 'Phone Number (with country code)',
+                labelText: 'Phone number with country code',
                 filled: true,
                 fillColor: lightGreen,
                 border: OutlineInputBorder(
@@ -143,17 +174,10 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
               width: double.infinity,
               height: 48,
               child: FilledButton(
-                onPressed: isSending ? null : sendOtp,
+                onPressed: busy ? null : sendOtp,
                 style: FilledButton.styleFrom(backgroundColor: green),
-                child: isSending
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2.5,
-                        ),
-                      )
+                child: busy
+                    ? const CircularProgressIndicator(color: Colors.white)
                     : const Text('Send OTP'),
               ),
             ),
@@ -179,40 +203,40 @@ class OTPScreen extends StatefulWidget {
 }
 
 class _OTPScreenState extends State<OTPScreen> {
-  final otpController = TextEditingController();
-  bool isVerifying = false;
+  final controller = TextEditingController();
+  bool busy = false;
 
   @override
   void dispose() {
-    otpController.dispose();
+    controller.dispose();
     super.dispose();
   }
 
   Future<void> verifyOtp() async {
-    final code = otpController.text.trim();
-    if (code.length < 6) {
+    final code = controller.text.trim();
+    if (code.length != 6) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('৬ সংখ্যার OTP কোড দিন')),
+        const SnackBar(content: Text('৬ সংখ্যার OTP দিন')),
       );
       return;
     }
 
-    setState(() => isVerifying = true);
+    setState(() => busy = true);
 
     try {
       final credential = PhoneAuthProvider.credential(
         verificationId: widget.verificationId,
         smsCode: code,
       );
-      await FirebaseAuth.instance.signInWithCredential(credential);
+      await auth.signInWithCredential(credential);
       if (mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
-      setState(() => isVerifying = false);
+      setState(() => busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message ?? 'OTP যাচাই করা যায়নি')),
+        SnackBar(content: Text(e.message ?? 'OTP যাচাই ব্যর্থ হয়েছে')),
       );
     }
   }
@@ -226,41 +250,22 @@ class _OTPScreenState extends State<OTPScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(
-              '${widget.phoneNumber} নম্বরে পাঠানো OTP দিন',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 20),
+            Text('${widget.phoneNumber} নম্বরে পাঠানো OTP দিন'),
+            const SizedBox(height: 16),
             TextField(
-              controller: otpController,
+              controller: controller,
               keyboardType: TextInputType.number,
               maxLength: 6,
-              decoration: InputDecoration(
-                labelText: '6-digit OTP',
-                filled: true,
-                fillColor: lightGreen,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
+              decoration: const InputDecoration(labelText: '6-digit OTP'),
             ),
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
-              height: 48,
               child: FilledButton(
-                onPressed: isVerifying ? null : verifyOtp,
+                onPressed: busy ? null : verifyOtp,
                 style: FilledButton.styleFrom(backgroundColor: green),
-                child: isVerifying
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2.5,
-                        ),
-                      )
+                child: busy
+                    ? const CircularProgressIndicator(color: Colors.white)
                     : const Text('Verify & Continue'),
               ),
             ),
@@ -270,22 +275,6 @@ class _OTPScreenState extends State<OTPScreen> {
     );
   }
 }
-
-class ChatContact {
-  final String name;
-  final String message;
-  final String time;
-  final Color color;
-
-  const ChatContact(
-    this.name,
-    this.message,
-    this.time,
-    this.color,
-  );
-}
-
-const contacts = <ChatContact>[];
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -298,90 +287,55 @@ class _HomeScreenState extends State<HomeScreen> {
   int currentIndex = 0;
   String selectedFilter = 'All';
 
+  final titles = const ['TalkWizApps', 'Updates', 'Communities', 'Calls'];
+
   @override
   void initState() {
     super.initState();
-    _saveUserProfile();
+    saveUserProfile();
   }
 
-  Future<void> _saveUserProfile() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+  Future<void> saveUserProfile() async {
+    final user = auth.currentUser;
+    final phone = user?.phoneNumber;
+    if (user == null || phone == null) return;
 
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .set({
+      await db.collection('users').doc(user.uid).set({
         'uid': user.uid,
-        'phoneNumber': user.phoneNumber,
+        'phoneNumber': phone,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
+
+      // Exact phone-number lookup document.
+      // Rules below prevent listing the entire directory.
+      await db.collection('publicUsers').doc(phoneKey(phone)).set({
+        'uid': user.uid,
+        'phoneNumber': phone,
+      });
     } catch (e) {
       debugPrint('Profile save failed: $e');
     }
   }
 
-  final titles = const [
-    'TalkWizApps',
-    'Updates',
-    'Communities',
-    'Calls',
-  ];
-
-  void openChat(ChatContact contact) {
+  void openNewChat() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => ChatScreen(contact: contact),
-      ),
+      MaterialPageRoute(builder: (_) => const NewChatScreen()),
     );
   }
 
   void openSearch() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => const SearchScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const SearchScreen()),
     );
-  }
-
-  void openPage(Widget page) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => page),
-    );
-  }
-
-  void showMenu(String value) {
-    switch (value) {
-      case 'Profile':
-        openPage(const InfoScreen(
-          title: 'Profile',
-          message: 'Your profile will appear here.',
-          icon: Icons.person,
-        ));
-        break;
-      case 'Settings':
-        openPage(const InfoScreen(
-          title: 'Settings',
-          message: 'App settings will appear here.',
-          icon: Icons.settings,
-        ));
-        break;
-      case 'New group':
-        openPage(const InfoScreen(
-          title: 'New group',
-          message: 'Group creation will be added later.',
-          icon: Icons.group_add,
-        ));
-        break;
-    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final user = auth.currentUser!;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -395,20 +349,37 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: openSearch,
           ),
           PopupMenuButton<String>(
-            onSelected: showMenu,
+            onSelected: (value) {
+              if (value == 'Profile') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => InfoScreen(
+                      title: 'Profile',
+                      message: user.phoneNumber ?? 'Phone number unavailable',
+                      icon: Icons.person,
+                    ),
+                  ),
+                );
+              } else if (value == 'Logout') {
+                auth.signOut();
+              } else {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const InfoScreen(
+                      title: 'Settings',
+                      message: 'Settings will be added later.',
+                      icon: Icons.settings,
+                    ),
+                  ),
+                );
+              }
+            },
             itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: 'New group',
-                child: Text('New group'),
-              ),
-              PopupMenuItem(
-                value: 'Profile',
-                child: Text('Profile'),
-              ),
-              PopupMenuItem(
-                value: 'Settings',
-                child: Text('Settings'),
-              ),
+              PopupMenuItem(value: 'Profile', child: Text('Profile')),
+              PopupMenuItem(value: 'Settings', child: Text('Settings')),
+              PopupMenuItem(value: 'Logout', child: Text('Log out')),
             ],
           ),
         ],
@@ -416,132 +387,153 @@ class _HomeScreenState extends State<HomeScreen> {
       body: IndexedStack(
         index: currentIndex,
         children: [
-          buildChats(),
+          buildChats(user.uid),
           const UpdatesScreen(),
           const CommunitiesScreen(),
           const CallsScreen(),
         ],
       ),
+      floatingActionButton: currentIndex == 0
+          ? FloatingActionButton(
+              onPressed: openNewChat,
+              backgroundColor: green,
+              foregroundColor: Colors.white,
+              tooltip: 'New chat',
+              child: const Icon(Icons.add_comment),
+            )
+          : null,
       bottomNavigationBar: BottomNavigationBar(
         selectedItemColor: green,
         unselectedItemColor: Colors.grey,
         currentIndex: currentIndex,
         type: BottomNavigationBarType.fixed,
-        onTap: (index) {
-          setState(() => currentIndex = index);
-        },
+        onTap: (index) => setState(() => currentIndex = index),
         items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.chat),
-            label: 'Chats',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.update),
-            label: 'Updates',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.groups),
-            label: 'Communities',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.call),
-            label: 'Calls',
-          ),
+          BottomNavigationBarItem(icon: Icon(Icons.chat), label: 'Chats'),
+          BottomNavigationBarItem(icon: Icon(Icons.update), label: 'Updates'),
+          BottomNavigationBarItem(icon: Icon(Icons.groups), label: 'Communities'),
+          BottomNavigationBarItem(icon: Icon(Icons.call), label: 'Calls'),
         ],
       ),
     );
   }
 
-  Widget buildChats() {
-    final visibleContacts = contacts.where((contact) {
-      if (selectedFilter == 'Favourites ⭐️') {
-        return false;
-      }
-      if (selectedFilter == 'Groups 👥') {
-        return false;
-      }
-      return true;
-    }).toList();
-
+  Widget buildChats(String uid) {
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.all(12),
           child: InkWell(
-            borderRadius: BorderRadius.circular(24),
             onTap: openSearch,
+            borderRadius: BorderRadius.circular(24),
             child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
-              ),
+              padding: const EdgeInsets.all(15),
               decoration: BoxDecoration(
                 color: lightGreen,
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.grey.shade300),
               ),
               child: const Row(
                 children: [
                   Icon(Icons.search, color: Colors.grey),
                   SizedBox(width: 10),
-                  Text(
-                    'Ask Meta AI or Search',
-                    style: TextStyle(color: Colors.grey),
-                  ),
+                  Text('Search chats or people'),
                 ],
               ),
             ),
           ),
         ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+        Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              buildFilter('All'),
-              buildFilter('Favourites ⭐️'),
-              buildFilter('Groups 👥'),
+              filterChip('All'),
+              const SizedBox(width: 8),
+              filterChip('Favourites ⭐️'),
+              const SizedBox(width: 8),
+              filterChip('Groups 👥'),
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Expanded(
-          child: visibleContacts.isEmpty
-              ? Center(
-                  child: Text(
-                    selectedFilter == 'Groups 👥'
-                        ? 'No groups yet'
-                        : 'No chats yet',
-                    style: const TextStyle(color: Colors.grey),
-                  ),
-                )
-              : ListView.builder(
-                  itemCount: visibleContacts.length,
-                  itemBuilder: (_, index) {
-                    final contact = visibleContacts[index];
-                    return ListTile(
-                      onTap: () => openChat(contact),
-                      leading: CircleAvatar(
-                        backgroundColor: contact.color,
+          child: selectedFilter == 'Groups 👥'
+              ? const Center(child: Text('No groups yet'))
+              : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: db
+                      .collection('chats')
+                      .where('members', arrayContains: uid)
+                      .snapshots(),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Center(
+                        child: Text('চ্যাট লোড করা যায়নি। Rules পরীক্ষা করুন।'),
+                      );
+                    }
+                    if (!snapshot.hasData) {
+                      return const Center(
+                        child: CircularProgressIndicator(color: green),
+                      );
+                    }
+
+                    final docs = snapshot.data!.docs.toList();
+                    docs.sort((a, b) {
+                      final at = a.data()['updatedAt'] as Timestamp?;
+                      final bt = b.data()['updatedAt'] as Timestamp?;
+                      return (bt?.millisecondsSinceEpoch ?? 0)
+                          .compareTo(at?.millisecondsSinceEpoch ?? 0);
+                    });
+
+                    if (docs.isEmpty) {
+                      return const Center(
                         child: Text(
-                          contact.name.substring(0, 1).toUpperCase(),
-                          style: const TextStyle(color: Colors.white),
+                          'No chats yet. নিচের + বাটনে চাপ দিন।',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.grey),
                         ),
-                      ),
-                      title: Text(
-                        contact.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      subtitle: Text(contact.message),
-                      trailing: Text(
-                        contact.time,
-                        style: const TextStyle(
-                          color: Colors.grey,
-                          fontSize: 12,
-                        ),
-                      ),
+                      );
+                    }
+
+                    return ListView.builder(
+                      itemCount: docs.length,
+                      itemBuilder: (context, index) {
+                        final doc = docs[index];
+                        final data = doc.data();
+                        final members = List<String>.from(data['members'] ?? []);
+                        final peerUid = members.firstWhere(
+                          (id) => id != uid,
+                          orElse: () => '',
+                        );
+                        final phones = Map<String, dynamic>.from(
+                          data['memberPhones'] ?? {},
+                        );
+                        final peerPhone =
+                            phones[peerUid]?.toString() ?? 'TalkWizApps user';
+
+                        return ListTile(
+                          leading: const CircleAvatar(
+                            backgroundColor: lightGreen,
+                            child: Icon(Icons.person, color: green),
+                          ),
+                          title: Text(peerPhone),
+                          subtitle: Text(
+                            data['lastMessage']?.toString() ?? 'Start chatting',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: peerUid.isEmpty
+                              ? null
+                              : () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => ChatScreen(
+                                        chatId: doc.id,
+                                        peerUid: peerUid,
+                                        peerPhone: peerPhone,
+                                      ),
+                                    ),
+                                  ),
+                        );
+                      },
                     );
                   },
                 ),
@@ -550,39 +542,30 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget buildFilter(String label) {
-    final selected = selectedFilter == label;
-
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        selectedColor: green,
-        backgroundColor: lightGreen,
-        labelStyle: TextStyle(
-          color: selected ? Colors.white : Colors.black87,
-        ),
-        onSelected: (_) {
-          setState(() => selectedFilter = label);
-        },
+  Widget filterChip(String label) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selectedFilter == label,
+      selectedColor: green,
+      backgroundColor: lightGreen,
+      labelStyle: TextStyle(
+        color: selectedFilter == label ? Colors.white : Colors.black87,
       ),
+      onSelected: (_) => setState(() => selectedFilter = label),
     );
   }
 }
 
-class ChatScreen extends StatefulWidget {
-  final ChatContact contact;
-
-  const ChatScreen({super.key, required this.contact});
+class NewChatScreen extends StatefulWidget {
+  const NewChatScreen({super.key});
 
   @override
-  State<ChatScreen> createState() => _ChatScreenState();
+  State<NewChatScreen> createState() => _NewChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
-  final controller = TextEditingController();
-  final messages = <String>[];
+class _NewChatScreenState extends State<NewChatScreen> {
+  final controller = TextEditingController(text: '+880');
+  bool busy = false;
 
   @override
   void dispose() {
@@ -590,46 +573,210 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
-  void sendMessage() {
-    final text = controller.text.trim();
-    if (text.isEmpty) return;
+  Future<void> findUser() async {
+    final phone = normalizePhone(controller.text);
+    final me = auth.currentUser;
 
-    setState(() {
-      messages.add(text);
-      controller.clear();
-    });
+    if (me == null) return;
+
+    if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('সঠিক নম্বর দিন, যেমন +8801XXXXXXXXX'),
+        ),
+      );
+      return;
+    }
+
+    if (phone == me.phoneNumber) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('নিজের নম্বরে চ্যাট শুরু করা যাবে না।')),
+      );
+      return;
+    }
+
+    setState(() => busy = true);
+
+    try {
+      final result =
+          await db.collection('publicUsers').doc(phoneKey(phone)).get();
+
+      if (!result.exists) {
+        if (!mounted) return;
+        setState(() => busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('এই নম্বরে TalkWizApps অ্যাকাউন্ট পাওয়া যায়নি।'),
+          ),
+        );
+        return;
+      }
+
+      final data = result.data()!;
+      final peerUid = data['uid'] as String?;
+      final peerPhone = data['phoneNumber'] as String? ?? phone;
+
+      if (peerUid == null || peerUid.isEmpty) {
+        throw Exception('User profile is incomplete');
+      }
+
+      final id = chatIdFor(me.uid, peerUid);
+      final chatRef = db.collection('chats').doc(id);
+
+      await chatRef.set({
+        'members': [me.uid, peerUid],
+        'memberPhones': {
+          me.uid: me.phoneNumber ?? '',
+          peerUid: peerPhone,
+        },
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ChatScreen(
+            chatId: id,
+            peerUid: peerUid,
+            peerPhone: peerPhone,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ব্যবহারকারী খোঁজা যায়নি: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
+      appBar: AppBar(title: const Text('New Chat')),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
           children: [
-            CircleAvatar(
-              backgroundColor: widget.contact.color,
-              child: Text(
-                widget.contact.name.substring(0, 1),
-                style: const TextStyle(color: Colors.white),
+            const Icon(Icons.person_search, size: 64, color: green),
+            const SizedBox(height: 16),
+            const Text(
+              'TalkWizApps-এ নিবন্ধিত ব্যক্তির ফোন নম্বর লিখুন',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(
+                labelText: 'Phone number with country code',
+                filled: true,
+                fillColor: lightGreen,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                widget.contact.name,
-                style: const TextStyle(fontSize: 18),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: busy ? null : findUser,
+                style: FilledButton.styleFrom(backgroundColor: green),
+                icon: const Icon(Icons.search),
+                label: Text(busy ? 'Searching...' : 'Find user'),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class ChatScreen extends StatefulWidget {
+  final String chatId;
+  final String peerUid;
+  final String peerPhone;
+
+  const ChatScreen({
+    super.key,
+    required this.chatId,
+    required this.peerUid,
+    required this.peerPhone,
+  });
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  final controller = TextEditingController();
+  bool busy = false;
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> sendMessage() async {
+    final text = controller.text.trim();
+    final me = auth.currentUser;
+    if (text.isEmpty || me == null || busy) return;
+
+    setState(() => busy = true);
+    controller.clear();
+
+    try {
+      final chatRef = db.collection('chats').doc(widget.chatId);
+
+      await chatRef.set({
+        'members': [me.uid, widget.peerUid],
+        'memberPhones': {
+          me.uid: me.phoneNumber ?? '',
+          widget.peerUid: widget.peerPhone,
+        },
+        'lastMessage': text,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      await chatRef.collection('messages').add({
+        'senderId': me.uid,
+        'text': text,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      controller.text = text;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('মেসেজ পাঠানো যায়নি: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = auth.currentUser;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          widget.peerPhone,
+          style: const TextStyle(fontSize: 17),
+        ),
         actions: [
           IconButton(
-            tooltip: 'Audio call',
             onPressed: () => showInfo(context, 'Audio call'),
             icon: const Icon(Icons.call),
           ),
           IconButton(
-            tooltip: 'Video call',
             onPressed: () => showInfo(context, 'Video call'),
             icon: const Icon(Icons.videocam),
           ),
@@ -638,29 +785,62 @@ class _ChatScreenState extends State<ChatScreen> {
       body: Column(
         children: [
           Expanded(
-            child: messages.isEmpty
-                ? const Center(
-                    child: Text(
-                      'Your conversation starts here.',
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: messages.length,
-                    itemBuilder: (_, index) => Align(
-                      alignment: Alignment.centerRight,
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 4),
+            child: me == null
+                ? const Center(child: Text('Please log in again'))
+                : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    stream: db
+                        .collection('chats')
+                        .doc(widget.chatId)
+                        .collection('messages')
+                        .orderBy('createdAt')
+                        .snapshots(),
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const Center(
+                          child: Text('মেসেজ লোড করা যায়নি। Rules পরীক্ষা করুন।'),
+                        );
+                      }
+                      if (!snapshot.hasData) {
+                        return const Center(
+                          child: CircularProgressIndicator(color: green),
+                        );
+                      }
+
+                      final docs = snapshot.data!.docs;
+                      if (docs.isEmpty) {
+                        return const Center(
+                          child: Text(
+                            'Your conversation starts here.',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        );
+                      }
+
+                      return ListView.builder(
                         padding: const EdgeInsets.all(12),
-                        constraints: const BoxConstraints(maxWidth: 280),
-                        decoration: BoxDecoration(
-                          color: lightGreen,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Text(messages[index]),
-                      ),
-                    ),
+                        itemCount: docs.length,
+                        itemBuilder: (context, index) {
+                          final data = docs[index].data();
+                          final mine = data['senderId'] == me.uid;
+
+                          return Align(
+                            alignment: mine
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 4),
+                              padding: const EdgeInsets.all(12),
+                              constraints: const BoxConstraints(maxWidth: 280),
+                              decoration: BoxDecoration(
+                                color: mine ? lightGreen : Colors.grey.shade200,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text(data['text']?.toString() ?? ''),
+                            ),
+                          );
+                        },
+                      );
+                    },
                   ),
           ),
           SafeArea(
@@ -685,7 +865,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                   const SizedBox(width: 8),
                   IconButton.filled(
-                    onPressed: sendMessage,
+                    onPressed: busy ? null : sendMessage,
                     style: IconButton.styleFrom(
                       backgroundColor: green,
                       foregroundColor: Colors.white,
@@ -702,74 +882,75 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
-class SearchScreen extends StatefulWidget {
+class SearchScreen extends StatelessWidget {
   const SearchScreen({super.key});
 
   @override
-  State<SearchScreen> createState() => _SearchScreenState();
-}
-
-class _SearchScreenState extends State<SearchScreen> {
-  final controller = TextEditingController();
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final query = controller.text.toLowerCase();
-    final results = contacts.where((contact) {
-      return contact.name.toLowerCase().contains(query) ||
-          contact.message.toLowerCase().contains(query);
-    }).toList();
+    final uid = auth.currentUser?.uid;
+
+    if (uid == null) {
+      return const Scaffold(
+        body: Center(child: Text('Please log in again')),
+      );
+    }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Search')),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
-              controller: controller,
-              autofocus: true,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Search chats...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: lightGreen,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
+      appBar: AppBar(title: const Text('Search chats')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: db
+            .collection('chats')
+            .where('members', arrayContains: uid)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Center(child: Text('Search unavailable'));
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator(color: green));
+          }
+
+          final docs = snapshot.data!.docs;
+          if (docs.isEmpty) {
+            return const Center(child: Text('No chats yet'));
+          }
+
+          return ListView(
+            children: docs.map((doc) {
+              final data = doc.data();
+              final members = List<String>.from(data['members'] ?? []);
+              final peer = members.firstWhere(
+                (id) => id != uid,
+                orElse: () => '',
+              );
+              final phones = Map<String, dynamic>.from(
+                data['memberPhones'] ?? {},
+              );
+              final phone = phones[peer]?.toString() ?? 'TalkWizApps user';
+
+              return ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: lightGreen,
+                  child: Icon(Icons.person, color: green),
                 ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              children: results.map((contact) {
-                return ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: contact.color,
-                    child: Text(contact.name.substring(0, 1)),
-                  ),
-                  title: Text(contact.name),
-                  subtitle: Text(contact.message),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => ChatScreen(contact: contact),
-                      ),
-                    );
-                  },
-                );
-              }).toList(),
-            ),
-          ),
-        ],
+                title: Text(phone),
+                subtitle: Text(data['lastMessage']?.toString() ?? ''),
+                onTap: peer.isEmpty
+                    ? null
+                    : () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ChatScreen(
+                              chatId: doc.id,
+                              peerUid: peer,
+                              peerPhone: phone,
+                            ),
+                          ),
+                        ),
+              );
+            }).toList(),
+          );
+        },
       ),
     );
   }
@@ -782,26 +963,19 @@ class UpdatesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
+      children: const [
+        Text(
           'Status updates',
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: 12),
         ListTile(
-          leading: const CircleAvatar(
+          leading: CircleAvatar(
             backgroundColor: green,
             child: Icon(Icons.add, color: Colors.white),
           ),
-          title: const Text('My status'),
-          subtitle: const Text('Share a status update'),
-          onTap: () => showInfo(context, 'Status updates'),
-        ),
-        const Divider(),
-        const ListTile(
-          leading: CircleAvatar(child: Icon(Icons.person)),
-          title: Text('No recent updates'),
-          subtitle: Text('New updates will appear here.'),
+          title: Text('My status'),
+          subtitle: Text('Status feature will be added later.'),
         ),
       ],
     );
@@ -814,31 +988,25 @@ class CommunitiesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.groups, size: 64, color: green),
-            const SizedBox(height: 12),
-            const Text(
-              'Communities',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Bring groups together in one place.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: () => showInfo(context, 'New community'),
-              icon: const Icon(Icons.add),
-              label: const Text('New community'),
-              style: FilledButton.styleFrom(backgroundColor: green),
-            ),
-          ],
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.groups, size: 64, color: green),
+          const SizedBox(height: 12),
+          const Text(
+            'Communities',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          const Text('Group features will be added later.'),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () => showInfo(context, 'New community'),
+            icon: const Icon(Icons.add),
+            label: const Text('New community'),
+            style: FilledButton.styleFrom(backgroundColor: green),
+          ),
+        ],
       ),
     );
   }
@@ -849,18 +1017,15 @@ class CallsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      children: [
-        ListTile(
-          leading: const CircleAvatar(
-            backgroundColor: lightGreen,
-            child: Icon(Icons.call, color: green),
-          ),
-          title: const Text('No recent calls'),
-          subtitle: const Text('Your call history will appear here.'),
-          onTap: () => showInfo(context, 'Calls'),
+    return const Center(
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: lightGreen,
+          child: Icon(Icons.call, color: green),
         ),
-      ],
+        title: Text('No recent calls'),
+        subtitle: Text('Calling feature will be added later.'),
+      ),
     );
   }
 }
@@ -910,7 +1075,7 @@ void showInfo(BuildContext context, String feature) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
-        '$feature is a placeholder. Real functionality will be added later.',
+        '$feature এখনও চালু হয়নি। এই সুবিধা পরে যোগ করা হবে।',
       ),
     ),
   );
