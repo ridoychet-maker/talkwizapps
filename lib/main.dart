@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+Import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -70,7 +70,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     final phone = phoneController.text.trim();
     if (phone.length < 10) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a valid phone number (e.g. +8801XXXXXXXXX)')),
+        const SnackBar(content: Text('সঠিক ফোন নম্বর দিন (যেমন: +8801XXXXXXXXX)')),
       );
       return;
     }
@@ -87,7 +87,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         if (!mounted) return;
         setState(() => isSending = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message ?? 'Failed to send OTP')),
+          SnackBar(content: Text(e.message ?? 'OTP পাঠানো যায়নি')),
         );
       },
       codeSent: (String verificationId, int? resendToken) {
@@ -121,7 +121,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             const Icon(Icons.phone_android, size: 64, color: green),
             const SizedBox(height: 16),
             const Text(
-              'Sign in or create an account with your phone number',
+              'আপনার ফোন নম্বর দিয়ে অ্যাকাউন্ট খুলুন বা লগইন করুন',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
@@ -192,7 +192,7 @@ class _OTPScreenState extends State<OTPScreen> {
     final code = otpController.text.trim();
     if (code.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter the 6-digit OTP code')),
+        const SnackBar(content: Text('৬ সংখ্যার OTP কোড দিন')),
       );
       return;
     }
@@ -212,7 +212,7 @@ class _OTPScreenState extends State<OTPScreen> {
       if (!mounted) return;
       setState(() => isVerifying = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message ?? 'OTP verification failed')),
+        SnackBar(content: Text(e.message ?? 'OTP যাচাই করা যায়নি')),
       );
     }
   }
@@ -227,7 +227,7 @@ class _OTPScreenState extends State<OTPScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              'Enter the OTP sent to ${widget.phoneNumber}',
+              '${widget.phoneNumber} নম্বরে পাঠানো OTP দিন',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
@@ -273,19 +273,19 @@ class _OTPScreenState extends State<OTPScreen> {
 
 class ChatContact {
   final String name;
-  final String phone;
   final String message;
   final String time;
   final Color color;
 
   const ChatContact(
     this.name,
-    this.phone,
     this.message,
     this.time,
     this.color,
   );
 }
+
+const contacts = <ChatContact>[];
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -297,22 +297,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int currentIndex = 0;
   String selectedFilter = 'All';
-  final List<ChatContact> contacts = [];
-
-  final List<Color> avatarColors = const [
-    Colors.green,
-    Colors.blue,
-    Colors.orange,
-    Colors.purple,
-    Colors.teal,
-  ];
-
-  final titles = const [
-    'TalkWizApps',
-    'Updates',
-    'Communities',
-    'Calls',
-  ];
 
   @override
   void initState() {
@@ -338,23 +322,12 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> openSelectContactPage() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => SelectContactScreen(
-          contacts: contacts,
-          avatarColors: avatarColors,
-          onContactAdded: (newContact) {
-            setState(() {
-              contacts.add(newContact);
-            });
-          },
-        ),
-      ),
-    );
-    setState(() {});
-  }
+  final titles = const [
+    'TalkWizApps',
+    'Updates',
+    'Communities',
+    'Calls',
+  ];
 
   void openChat(ChatContact contact) {
     Navigator.push(
@@ -369,7 +342,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SearchScreen(contacts: contacts),
+        builder: (_) => const SearchScreen(),
       ),
     );
   }
@@ -440,32 +413,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      floatingActionButton: currentIndex == 0
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FloatingActionButton(
-                  onPressed: openSelectContactPage,
-                  backgroundColor: green,
-                  foregroundColor: Colors.white,
-                  shape: const CircleBorder(),
-                  child: const Icon(Icons.add, size: 28),
-                ),
-                const SizedBox(height: 6),
-                GestureDetector(
-                  onTap: openSelectContactPage,
-                  child: const Text(
-                    'Add contact',
-                    style: TextStyle(
-                      color: Colors.black87,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : null,
       body: IndexedStack(
         index: currentIndex,
         children: [
@@ -507,10 +454,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget buildChats() {
     final visibleContacts = contacts.where((contact) {
-      if (selectedFilter == 'Favourites') {
+      if (selectedFilter == 'Favourites ⭐️') {
         return false;
       }
-      if (selectedFilter == 'Groups') {
+      if (selectedFilter == 'Groups 👥') {
         return false;
       }
       return true;
@@ -538,7 +485,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Icon(Icons.search, color: Colors.grey),
                   SizedBox(width: 10),
                   Text(
-                    'Search chats or contacts',
+                    'Ask Meta AI or Search',
                     style: TextStyle(color: Colors.grey),
                   ),
                 ],
@@ -552,8 +499,8 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             children: [
               buildFilter('All'),
-              buildFilter('Favourites'),
-              buildFilter('Groups'),
+              buildFilter('Favourites ⭐️'),
+              buildFilter('Groups 👥'),
             ],
           ),
         ),
@@ -562,7 +509,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: visibleContacts.isEmpty
               ? Center(
                   child: Text(
-                    selectedFilter == 'Groups'
+                    selectedFilter == 'Groups 👥'
                         ? 'No groups yet'
                         : 'No chats yet',
                     style: const TextStyle(color: Colors.grey),
@@ -624,263 +571,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class SelectContactScreen extends StatefulWidget {
-  final List<ChatContact> contacts;
-  final List<Color> avatarColors;
-  final ValueChanged<ChatContact> onContactAdded;
-
-  const SelectContactScreen({
-    super.key,
-    required this.contacts,
-    required this.avatarColors,
-    required this.onContactAdded,
-  });
-
-  @override
-  State<SelectContactScreen> createState() => _SelectContactScreenState();
-}
-
-class _SelectContactScreenState extends State<SelectContactScreen> {
-  void openNewContactDialog() {
-    final nameController = TextEditingController();
-    final phoneController = TextEditingController(text: '+880');
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('New contact'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Name',
-                hintText: 'Enter contact name',
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'Phone Number',
-                hintText: '+8801XXXXXXXXX',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final name = nameController.text.trim();
-              final phone = phoneController.text.trim();
-
-              if (name.isEmpty || phone.length < 10) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Please enter a valid name and phone number'),
-                  ),
-                );
-                return;
-              }
-
-              final color = widget.avatarColors[
-                  widget.contacts.length % widget.avatarColors.length];
-              final newContact = ChatContact(
-                name,
-                phone,
-                phone,
-                'Just now',
-                color,
-              );
-
-              setState(() {
-                widget.contacts.add(newContact);
-              });
-              widget.onContactAdded(newContact);
-
-              Navigator.pop(dialogContext);
-            },
-            style: FilledButton.styleFrom(backgroundColor: green),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildActionTile({
-    required IconData icon,
-    required String title,
-    required VoidCallback onTap,
-    Widget? trailing,
-  }) {
-    return ListTile(
-      onTap: onTap,
-      leading: CircleAvatar(
-        radius: 22,
-        backgroundColor: green,
-        child: Icon(icon, color: Colors.white, size: 22),
-      ),
-      title: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      trailing: trailing,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final currentUser = FirebaseAuth.instance.currentUser;
-    final myPhone = currentUser?.phoneNumber ?? 'Your number';
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Select contact',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            Text(
-              '${widget.contacts.length} contacts',
-              style: const TextStyle(fontSize: 12, color: Colors.white70),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Search',
-            icon: const Icon(Icons.search),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => SearchScreen(contacts: widget.contacts),
-                ),
-              );
-            },
-          ),
-          PopupMenuButton<String>(
-            onSelected: (value) => showInfo(context, value),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'Invite a friend', child: Text('Invite a friend')),
-              PopupMenuItem(value: 'Contacts', child: Text('Contacts')),
-              PopupMenuItem(value: 'Refresh', child: Text('Refresh')),
-              PopupMenuItem(value: 'Help', child: Text('Help')),
-            ],
-          ),
-        ],
-      ),
-      body: ListView(
-        children: [
-          const SizedBox(height: 6),
-          buildActionTile(
-            icon: Icons.group_add,
-            title: 'New group',
-            onTap: () => showInfo(context, 'New group'),
-          ),
-          buildActionTile(
-            icon: Icons.person_add,
-            title: 'New contact',
-            onTap: openNewContactDialog,
-            trailing: IconButton(
-              tooltip: 'QR code',
-              icon: const Icon(Icons.qr_code_2),
-              onPressed: () => showInfo(context, 'QR code'),
-            ),
-          ),
-          buildActionTile(
-            icon: Icons.groups,
-            title: 'New community',
-            onTap: () => showInfo(context, 'New community'),
-          ),
-          buildActionTile(
-            icon: Icons.event,
-            title: 'New event',
-            onTap: () => showInfo(context, 'New event'),
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
-            child: Text(
-              'Contacts on TalkWizApps',
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          ListTile(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ChatScreen(
-                    contact: ChatContact(
-                      '$myPhone (You)',
-                      myPhone,
-                      'Message yourself',
-                      'Now',
-                      green,
-                    ),
-                  ),
-                ),
-              );
-            },
-            leading: const CircleAvatar(
-              radius: 22,
-              backgroundColor: lightGreen,
-              child: Icon(Icons.person, color: green),
-            ),
-            title: Text(
-              '$myPhone (You)',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: const Text('Message yourself'),
-          ),
-          ...widget.contacts.map(
-            (contact) => ListTile(
-              onTap: () {
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ChatScreen(contact: contact),
-                  ),
-                );
-              },
-              leading: CircleAvatar(
-                radius: 22,
-                backgroundColor: contact.color,
-                child: Text(
-                  contact.name.substring(0, 1).toUpperCase(),
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ),
-              title: Text(
-                contact.name,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-              subtitle: Text(contact.phone),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class ChatScreen extends StatefulWidget {
   final ChatContact contact;
 
@@ -892,15 +582,7 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final controller = TextEditingController();
-  late final String chatId;
-  final String currentUid = FirebaseAuth.instance.currentUser?.uid ?? 'guest';
-
-  @override
-  void initState() {
-    super.initState();
-    final cleanPhone = widget.contact.phone.replaceAll(RegExp(r'[^0-9+]'), '');
-    chatId = '${currentUid}_$cleanPhone';
-  }
+  final messages = <String>[];
 
   @override
   void dispose() {
@@ -908,32 +590,18 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
-  Future<void> sendMessage() async {
+  void sendMessage() {
     final text = controller.text.trim();
     if (text.isEmpty) return;
 
-    controller.clear();
-
-    await FirebaseFirestore.instance
-        .collection('chats')
-        .doc(chatId)
-        .collection('messages')
-        .add({
-      'text': text,
-      'senderId': currentUid,
-      'createdAt': FieldValue.serverTimestamp(),
+    setState(() {
+      messages.add(text);
+      controller.clear();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final messagesStream = FirebaseFirestore.instance
-        .collection('chats')
-        .doc(chatId)
-        .collection('messages')
-        .orderBy('createdAt', descending: false)
-        .snapshots();
-
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -941,27 +609,15 @@ class _ChatScreenState extends State<ChatScreen> {
             CircleAvatar(
               backgroundColor: widget.contact.color,
               child: Text(
-                widget.contact.name.substring(0, 1).toUpperCase(),
+                widget.contact.name.substring(0, 1),
                 style: const TextStyle(color: Colors.white),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.contact.name,
-                    style: const TextStyle(fontSize: 17),
-                  ),
-                  Text(
-                    widget.contact.phone,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Colors.white70,
-                    ),
-                  ),
-                ],
+              child: Text(
+                widget.contact.name,
+                style: const TextStyle(fontSize: 18),
               ),
             ),
           ],
@@ -982,38 +638,17 @@ class _ChatScreenState extends State<ChatScreen> {
       body: Column(
         children: [
           Expanded(
-            child: StreamBuilder<QuerySnapshot>>(
-              stream: messagesStream,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: green),
-                  );
-                }
-
-                if (snapshot.hasError) {
-                  return const Center(
-                    child: Text('Failed to load messages'),
-                  );
-                }
-
-                final docs = snapshot.data?.docs ?? [];
-                if (docs.isEmpty) {
-                  return const Center(
+            child: messages.isEmpty
+                ? const Center(
                     child: Text(
                       'Your conversation starts here.',
                       style: TextStyle(color: Colors.grey),
                     ),
-                  );
-                }
-
-                return ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: docs.length,
-                  itemBuilder: (_, index) {
-                    final data = docs[index].data();
-                    final msgText = (data['text'] ?? '').toString();
-                    return Align(
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.all(12),
+                    itemCount: messages.length,
+                    itemBuilder: (_, index) => Align(
                       alignment: Alignment.centerRight,
                       child: Container(
                         margin: const EdgeInsets.symmetric(vertical: 4),
@@ -1023,13 +658,10 @@ class _ChatScreenState extends State<ChatScreen> {
                           color: lightGreen,
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        child: Text(msgText),
+                        child: Text(messages[index]),
                       ),
-                    );
-                  },
-                );
-              },
-            ),
+                    ),
+                  ),
           ),
           SafeArea(
             child: Padding(
@@ -1071,9 +703,7 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 class SearchScreen extends StatefulWidget {
-  final List<ChatContact> contacts;
-
-  const SearchScreen({super.key, required this.contacts});
+  const SearchScreen({super.key});
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -1091,9 +721,8 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final query = controller.text.toLowerCase();
-    final results = widget.contacts.where((contact) {
+    final results = contacts.where((contact) {
       return contact.name.toLowerCase().contains(query) ||
-          contact.phone.toLowerCase().contains(query) ||
           contact.message.toLowerCase().contains(query);
     }).toList();
 
@@ -1108,7 +737,7 @@ class _SearchScreenState extends State<SearchScreen> {
               autofocus: true,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                hintText: 'Search chats or numbers...',
+                hintText: 'Search chats...',
                 prefixIcon: const Icon(Icons.search),
                 filled: true,
                 fillColor: lightGreen,
@@ -1124,13 +753,10 @@ class _SearchScreenState extends State<SearchScreen> {
                 return ListTile(
                   leading: CircleAvatar(
                     backgroundColor: contact.color,
-                    child: Text(
-                      contact.name.substring(0, 1).toUpperCase(),
-                      style: const TextStyle(color: Colors.white),
-                    ),
+                    child: Text(contact.name.substring(0, 1)),
                   ),
                   title: Text(contact.name),
-                  subtitle: Text(contact.phone),
+                  subtitle: Text(contact.message),
                   onTap: () {
                     Navigator.push(
                       context,
