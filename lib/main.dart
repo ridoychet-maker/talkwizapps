@@ -55,7 +55,9 @@ class TalkWizAppsApp extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Scaffold(
-              body: Center(child: CircularProgressIndicator(color: green)),
+              body: Center(
+                child: CircularProgressIndicator(color: green),
+              ),
             );
           }
           if (snapshot.hasData) return const HomeScreen();
@@ -214,6 +216,7 @@ class _OTPScreenState extends State<OTPScreen> {
 
   Future<void> verifyOtp() async {
     final code = controller.text.trim();
+
     if (code.length != 6) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('৬ সংখ্যার OTP দিন')),
@@ -228,7 +231,9 @@ class _OTPScreenState extends State<OTPScreen> {
         verificationId: widget.verificationId,
         smsCode: code,
       );
+
       await auth.signInWithCredential(credential);
+
       if (mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
@@ -298,6 +303,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> saveUserProfile() async {
     final user = auth.currentUser;
     final phone = user?.phoneNumber;
+
     if (user == null || phone == null) return;
 
     try {
@@ -307,12 +313,11 @@ class _HomeScreenState extends State<HomeScreen> {
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
-      // Exact phone-number lookup document.
-      // Rules below prevent listing the entire directory.
+      // merge:true থাকায় আগে সেভ করা নাম মুছে যাবে না।
       await db.collection('publicUsers').doc(phoneKey(phone)).set({
         'uid': user.uid,
         'phoneNumber': phone,
-      });
+      }, SetOptions(merge: true));
     } catch (e) {
       debugPrint('Profile save failed: $e');
     }
@@ -354,11 +359,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => InfoScreen(
-                      title: 'Profile',
-                      message: user.phoneNumber ?? 'Phone number unavailable',
-                      icon: Icons.person,
-                    ),
+                    builder: (_) => const ProfileScreen(),
                   ),
                 );
               } else if (value == 'Logout') {
@@ -469,6 +470,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Text('চ্যাট লোড করা যায়নি। Rules পরীক্ষা করুন।'),
                       );
                     }
+
                     if (!snapshot.hasData) {
                       return const Center(
                         child: CircularProgressIndicator(color: green),
@@ -476,6 +478,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     }
 
                     final docs = snapshot.data!.docs.toList();
+
                     docs.sort((a, b) {
                       final at = a.data()['updatedAt'] as Timestamp?;
                       final bt = b.data()['updatedAt'] as Timestamp?;
@@ -498,14 +501,19 @@ class _HomeScreenState extends State<HomeScreen> {
                       itemBuilder: (context, index) {
                         final doc = docs[index];
                         final data = doc.data();
-                        final members = List<String>.from(data['members'] ?? []);
+
+                        final members =
+                            List<String>.from(data['members'] ?? []);
+
                         final peerUid = members.firstWhere(
                           (id) => id != uid,
                           orElse: () => '',
                         );
+
                         final phones = Map<String, dynamic>.from(
                           data['memberPhones'] ?? {},
                         );
+
                         final peerPhone =
                             phones[peerUid]?.toString() ?? 'TalkWizApps user';
 
@@ -514,7 +522,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             backgroundColor: lightGreen,
                             child: Icon(Icons.person, color: green),
                           ),
-                          title: Text(peerPhone),
+                          title: UserDisplayName(
+                            phone: peerPhone,
+                            fallback: peerPhone,
+                          ),
                           subtitle: Text(
                             data['lastMessage']?.toString() ?? 'Start chatting',
                             maxLines: 1,
@@ -552,6 +563,38 @@ class _HomeScreenState extends State<HomeScreen> {
         color: selectedFilter == label ? Colors.white : Colors.black87,
       ),
       onSelected: (_) => setState(() => selectedFilter = label),
+    );
+  }
+}
+
+// ফোন নম্বর দিয়ে publicUsers থেকে সেভ করা নাম দেখায়।
+class UserDisplayName extends StatelessWidget {
+  final String phone;
+  final String fallback;
+
+  const UserDisplayName({
+    super.key,
+    required this.phone,
+    required this.fallback,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (phone.isEmpty || phone == 'TalkWizApps user') {
+      return Text(fallback);
+    }
+
+    return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      future: db.collection('publicUsers').doc(phoneKey(phone)).get(),
+      builder: (context, snapshot) {
+        final name = snapshot.data?.data()?['displayName']?.toString().trim();
+
+        return Text(
+          name != null && name.isNotEmpty ? name : fallback,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+      },
     );
   }
 }
@@ -603,7 +646,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
 
       if (!result.exists) {
         if (!mounted) return;
-        setState(() => busy = false);
+
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('এই নম্বরে TalkWizApps অ্যাকাউন্ট পাওয়া যায়নি।'),
@@ -633,6 +676,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
       }, SetOptions(merge: true));
 
       if (!mounted) return;
+
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -645,6 +689,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
       );
     } catch (e) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('ব্যবহারকারী খোঁজা যায়নি: $e')),
       );
@@ -726,6 +771,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> sendMessage() async {
     final text = controller.text.trim();
     final me = auth.currentUser;
+
     if (text.isEmpty || me == null || busy) return;
 
     setState(() => busy = true);
@@ -751,6 +797,7 @@ class _ChatScreenState extends State<ChatScreen> {
       });
     } catch (e) {
       controller.text = text;
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('মেসেজ পাঠানো যায়নি: $e')),
@@ -767,9 +814,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.peerPhone,
-          style: const TextStyle(fontSize: 17),
+        title: UserDisplayName(
+          phone: widget.peerPhone,
+          fallback: widget.peerPhone,
         ),
         actions: [
           IconButton(
@@ -800,6 +847,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           child: Text('মেসেজ লোড করা যায়নি। Rules পরীক্ষা করুন।'),
                         );
                       }
+
                       if (!snapshot.hasData) {
                         return const Center(
                           child: CircularProgressIndicator(color: green),
@@ -807,6 +855,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       }
 
                       final docs = snapshot.data!.docs;
+
                       if (docs.isEmpty) {
                         return const Center(
                           child: Text(
@@ -906,11 +955,15 @@ class SearchScreen extends StatelessWidget {
           if (snapshot.hasError) {
             return const Center(child: Text('Search unavailable'));
           }
+
           if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator(color: green));
+            return const Center(
+              child: CircularProgressIndicator(color: green),
+            );
           }
 
           final docs = snapshot.data!.docs;
+
           if (docs.isEmpty) {
             return const Center(child: Text('No chats yet'));
           }
@@ -919,13 +972,16 @@ class SearchScreen extends StatelessWidget {
             children: docs.map((doc) {
               final data = doc.data();
               final members = List<String>.from(data['members'] ?? []);
+
               final peer = members.firstWhere(
                 (id) => id != uid,
                 orElse: () => '',
               );
+
               final phones = Map<String, dynamic>.from(
                 data['memberPhones'] ?? {},
               );
+
               final phone = phones[peer]?.toString() ?? 'TalkWizApps user';
 
               return ListTile(
@@ -933,7 +989,10 @@ class SearchScreen extends StatelessWidget {
                   backgroundColor: lightGreen,
                   child: Icon(Icons.person, color: green),
                 ),
-                title: Text(phone),
+                title: UserDisplayName(
+                  phone: phone,
+                  fallback: phone,
+                ),
                 subtitle: Text(data['lastMessage']?.toString() ?? ''),
                 onTap: peer.isEmpty
                     ? null
@@ -952,6 +1011,177 @@ class SearchScreen extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  final nameController = TextEditingController();
+
+  bool loading = true;
+  bool saving = false;
+  String phone = '';
+
+  @override
+  void initState() {
+    super.initState();
+    loadProfile();
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> loadProfile() async {
+    final user = auth.currentUser;
+
+    if (user == null) {
+      if (mounted) setState(() => loading = false);
+      return;
+    }
+
+    phone = user.phoneNumber ?? '';
+
+    try {
+      final doc = await db.collection('users').doc(user.uid).get();
+      nameController.text =
+          doc.data()?['displayName']?.toString() ?? '';
+    } catch (e) {
+      debugPrint('Profile load failed: $e');
+    }
+
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> saveProfile() async {
+    final user = auth.currentUser;
+    final name = nameController.text.trim();
+
+    if (user == null) return;
+
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('আপনার নাম লিখুন।')),
+      );
+      return;
+    }
+
+    if (name.length > 50) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('নাম সর্বোচ্চ ৫০ অক্ষরের হতে পারবে।'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => saving = true);
+
+    try {
+      await db.collection('users').doc(user.uid).set({
+        'uid': user.uid,
+        'phoneNumber': phone,
+        'displayName': name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      if (phone.isNotEmpty) {
+        await db.collection('publicUsers').doc(phoneKey(phone)).set({
+          'uid': user.uid,
+          'phoneNumber': phone,
+          'displayName': name,
+        }, SetOptions(merge: true));
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('প্রোফাইলের নাম সেভ হয়েছে।')),
+      );
+
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('নাম সেভ করা যায়নি: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('My Profile')),
+      body: loading
+          ? const Center(
+              child: CircularProgressIndicator(color: green),
+            )
+          : ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                const SizedBox(height: 20),
+                const CircleAvatar(
+                  radius: 48,
+                  backgroundColor: lightGreen,
+                  child: Icon(
+                    Icons.person,
+                    size: 55,
+                    color: green,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                TextField(
+                  controller: nameController,
+                  maxLength: 50,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(
+                    labelText: 'আপনার নাম',
+                    hintText: 'যেমন: Rahim',
+                    prefixIcon: const Icon(Icons.person, color: green),
+                    filled: true,
+                    fillColor: lightGreen,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'ফোন নম্বর',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  phone.isEmpty ? 'নম্বর পাওয়া যায়নি' : phone,
+                  style: const TextStyle(color: Colors.grey),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  height: 48,
+                  child: FilledButton(
+                    onPressed: saving ? null : saveProfile,
+                    style: FilledButton.styleFrom(backgroundColor: green),
+                    child: saving
+                        ? const CircularProgressIndicator(
+                            color: Colors.white,
+                          )
+                        : const Text('Save Name'),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
