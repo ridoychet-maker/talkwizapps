@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:image_picker/image_picker.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -313,7 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
-      // merge:true থাকায় আগে সেভ করা নাম মুছে যাবে না।
+      // merge:true রাখায় আগে সেভ করা নাম ও ছবি মুছে যাবে না।
       await db.collection('publicUsers').doc(phoneKey(phone)).set({
         'uid': user.uid,
         'phoneNumber': phone,
@@ -518,10 +521,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             phones[peerUid]?.toString() ?? 'TalkWizApps user';
 
                         return ListTile(
-                          leading: const CircleAvatar(
-                            backgroundColor: lightGreen,
-                            child: Icon(Icons.person, color: green),
-                          ),
+                          leading: UserAvatar(phone: peerPhone),
                           title: UserDisplayName(
                             phone: peerPhone,
                             fallback: peerPhone,
@@ -593,6 +593,54 @@ class UserDisplayName extends StatelessWidget {
           name != null && name.isNotEmpty ? name : fallback,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
+        );
+      },
+    );
+  }
+}
+
+// অন্য ব্যবহারকারীর publicUsers ডকুমেন্ট থেকে প্রোফাইল ছবি দেখায়।
+class UserAvatar extends StatelessWidget {
+  final String phone;
+  final double radius;
+
+  const UserAvatar({
+    super.key,
+    required this.phone,
+    this.radius = 24,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (phone.isEmpty || phone == 'TalkWizApps user') {
+      return CircleAvatar(
+        radius: radius,
+        backgroundColor: lightGreen,
+        child: Icon(Icons.person, color: green, size: radius),
+      );
+    }
+
+    return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      future: db.collection('publicUsers').doc(phoneKey(phone)).get(),
+      builder: (context, snapshot) {
+        final encoded = snapshot.data?.data()?['photoBase64']?.toString();
+
+        if (encoded != null && encoded.isNotEmpty) {
+          try {
+            return CircleAvatar(
+              radius: radius,
+              backgroundColor: lightGreen,
+              backgroundImage: MemoryImage(base64Decode(encoded)),
+            );
+          } catch (e) {
+            debugPrint('Could not decode profile photo: $e');
+          }
+        }
+
+        return CircleAvatar(
+          radius: radius,
+          backgroundColor: lightGreen,
+          child: Icon(Icons.person, color: green, size: radius),
         );
       },
     );
@@ -814,9 +862,17 @@ class _ChatScreenState extends State<ChatScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: UserDisplayName(
-          phone: widget.peerPhone,
-          fallback: widget.peerPhone,
+        title: Row(
+          children: [
+            UserAvatar(phone: widget.peerPhone, radius: 18),
+            const SizedBox(width: 10),
+            Expanded(
+              child: UserDisplayName(
+                phone: widget.peerPhone,
+                fallback: widget.peerPhone,
+              ),
+            ),
+          ],
         ),
         actions: [
           IconButton(
@@ -985,10 +1041,7 @@ class SearchScreen extends StatelessWidget {
               final phone = phones[peer]?.toString() ?? 'TalkWizApps user';
 
               return ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: lightGreen,
-                  child: Icon(Icons.person, color: green),
-                ),
+                leading: UserAvatar(phone: phone),
                 title: UserDisplayName(
                   phone: phone,
                   fallback: phone,
@@ -1024,10 +1077,12 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final nameController = TextEditingController();
+  final picker = ImagePicker();
 
   bool loading = true;
   bool saving = false;
   String phone = '';
+  String photoBase64 = '';
 
   @override
   void initState() {
@@ -1053,13 +1108,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     try {
       final doc = await db.collection('users').doc(user.uid).get();
-      nameController.text =
-          doc.data()?['displayName']?.toString() ?? '';
+      final data = doc.data() ?? {};
+      nameController.text = data['displayName']?.toString() ?? '';
+      photoBase64 = data['photoBase64']?.toString() ?? '';
     } catch (e) {
       debugPrint('Profile load failed: $e');
     }
 
     if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> choosePhoto() async {
+    try {
+      final file = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 256,
+        maxHeight: 256,
+        imageQuality: 40,
+      );
+
+      if (file == null) return;
+
+      final bytes = await file.readAsBytes();
+
+      // Base64 করার পর ছবির ডেটা বড় হয়, তাই কাঁচা ছবির সীমা কম রাখা হয়েছে।
+      if (bytes.length > 150 * 1024) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('ছবিটি এখনও বড়। আরও ছোট ছবি নির্বাচন করুন।'),
+          ),
+        );
+        return;
+      }
+
+      if (!mounted) return;
+      setState(() => photoBase64 = base64Encode(bytes));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ছবি নির্বাচন করা যায়নি: $e')),
+      );
+    }
   }
 
   Future<void> saveProfile() async {
@@ -1087,33 +1177,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => saving = true);
 
     try {
-      await db.collection('users').doc(user.uid).set({
+      final profile = <String, dynamic>{
         'uid': user.uid,
         'phoneNumber': phone,
         'displayName': name,
+        'photoBase64': photoBase64,
         'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      };
 
+      // নিজের ব্যক্তিগত প্রোফাইল
+      await db.collection('users').doc(user.uid).set(
+        profile,
+        SetOptions(merge: true),
+      );
+
+      // নাম ও ছবি অন্য ব্যবহারকারীদের দেখানোর জন্য
       if (phone.isNotEmpty) {
         await db.collection('publicUsers').doc(phoneKey(phone)).set({
           'uid': user.uid,
           'phoneNumber': phone,
           'displayName': name,
+          'photoBase64': photoBase64,
         }, SetOptions(merge: true));
       }
 
       if (!mounted) return;
-
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('প্রোফাইলের নাম সেভ হয়েছে।')),
+        const SnackBar(
+          content: Text('প্রোফাইলের নাম ও ছবি সেভ হয়েছে।'),
+        ),
       );
-
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
-
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('নাম সেভ করা যায়নি: $e')),
+        SnackBar(content: Text('প্রোফাইল সেভ করা যায়নি: $e')),
       );
     } finally {
       if (mounted) setState(() => saving = false);
@@ -1122,6 +1220,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ImageProvider? photo;
+
+    if (photoBase64.isNotEmpty) {
+      try {
+        photo = MemoryImage(base64Decode(photoBase64));
+      } catch (_) {
+        photo = null;
+      }
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('My Profile')),
       body: loading
@@ -1132,23 +1240,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: const EdgeInsets.all(20),
               children: [
                 const SizedBox(height: 20),
-                const CircleAvatar(
-                  radius: 48,
-                  backgroundColor: lightGreen,
-                  child: Icon(
-                    Icons.person,
-                    size: 55,
-                    color: green,
+                Center(
+                  child: GestureDetector(
+                    onTap: saving ? null : choosePhoto,
+                    child: CircleAvatar(
+                      radius: 58,
+                      backgroundColor: lightGreen,
+                      backgroundImage: photo,
+                      child: photo == null
+                          ? const Icon(
+                              Icons.person,
+                              size: 60,
+                              color: green,
+                            )
+                          : null,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
+                Center(
+                  child: TextButton.icon(
+                    onPressed: saving ? null : choosePhoto,
+                    icon: const Icon(Icons.camera_alt, color: green),
+                    label: const Text(
+                      'প্রোফাইল ছবি নির্বাচন করুন',
+                      style: TextStyle(color: green),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
                 TextField(
                   controller: nameController,
                   maxLength: 50,
                   textCapitalization: TextCapitalization.words,
                   decoration: InputDecoration(
                     labelText: 'আপনার নাম',
-                    hintText: 'যেমন: Rahim',
                     prefixIcon: const Icon(Icons.person, color: green),
                     filled: true,
                     fillColor: lightGreen,
@@ -1177,7 +1303,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ? const CircularProgressIndicator(
                             color: Colors.white,
                           )
-                        : const Text('Save Name'),
+                        : const Text('Save Profile'),
                   ),
                 ),
               ],
@@ -1300,7 +1426,6 @@ class InfoScreen extends StatelessWidget {
     );
   }
 }
-
 void showInfo(BuildContext context, String feature) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
