@@ -24,7 +24,6 @@ String phoneKey(String phone) =>
 
 String normalizePhone(String value) {
   String phone = value.trim().replaceAll(RegExp(r'[\s()-]'), '');
-
   if (phone.startsWith('01') && phone.length == 11) {
     return '+880${phone.substring(1)}';
   }
@@ -37,21 +36,11 @@ String chatIdFor(String a, String b) {
   return '${ids[0]}_${ids[1]}';
 }
 
-void showInfo(BuildContext context, String feature) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text('$feature এখনও চালু হয়নি।')),
-  );
-}
-
-void showError(BuildContext context, String message) {
+void showInfo(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(message)),
   );
 }
-
-// ============================================================
-// APP
-// ============================================================
 
 class TalkWizAppsApp extends StatelessWidget {
   const TalkWizAppsApp({super.key});
@@ -76,23 +65,19 @@ class TalkWizAppsApp extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Scaffold(
-              body: Center(
-                child: CircularProgressIndicator(color: green),
-              ),
+              body: Center(child: CircularProgressIndicator(color: green)),
             );
           }
-
-          if (snapshot.hasData) return const HomeScreen();
-          return const PhoneLoginScreen();
+          return snapshot.hasData
+              ? const HomeScreen()
+              : const PhoneLoginScreen();
         },
       ),
     );
   }
 }
 
-// ============================================================
 // PHONE LOGIN
-// ============================================================
 
 class PhoneLoginScreen extends StatefulWidget {
   const PhoneLoginScreen({super.key});
@@ -113,14 +98,12 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   Future<void> sendOtp() async {
     final phone = normalizePhone(controller.text);
-
     if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
-      showError(context, 'দেশের কোডসহ সঠিক ফোন নম্বর দিন।');
+      showInfo(context, 'দেশের কোডসহ সঠিক ফোন নম্বর দিন।');
       return;
     }
 
     setState(() => busy = true);
-
     try {
       await auth.verifyPhoneNumber(
         phoneNumber: phone,
@@ -128,19 +111,18 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
           try {
             await auth.signInWithCredential(credential);
           } catch (e) {
-            debugPrint('Automatic verification failed: $e');
+            debugPrint('$e');
           }
           if (mounted) setState(() => busy = false);
         },
         verificationFailed: (e) {
           if (!mounted) return;
           setState(() => busy = false);
-          showError(context, e.message ?? 'OTP পাঠানো যায়নি।');
+          showInfo(context, e.message ?? 'OTP পাঠানো যায়নি।');
         },
         codeSent: (verificationId, resendToken) {
           if (!mounted) return;
           setState(() => busy = false);
-
           Navigator.push(
             context,
             MaterialPageRoute(
@@ -156,9 +138,10 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         },
       );
     } catch (e) {
-      if (!mounted) return;
-      setState(() => busy = false);
-      showError(context, 'সমস্যা হয়েছে: $e');
+      if (mounted) {
+        setState(() => busy = false);
+        showInfo(context, 'সমস্যা হয়েছে: $e');
+      }
     }
   }
 
@@ -182,19 +165,14 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             TextField(
               controller: controller,
               keyboardType: TextInputType.phone,
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 labelText: 'Phone number with country code',
-                filled: true,
-                fillColor: lightGreen,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
+                border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
-              height: 50,
               child: FilledButton(
                 onPressed: busy ? null : sendOtp,
                 style: FilledButton.styleFrom(backgroundColor: green),
@@ -210,9 +188,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   }
 }
 
-// ============================================================
-// OTP VERIFICATION
-// ============================================================
+// OTP
 
 class OTPScreen extends StatefulWidget {
   final String verificationId;
@@ -240,29 +216,25 @@ class _OTPScreenState extends State<OTPScreen> {
 
   Future<void> verifyOtp() async {
     final code = controller.text.trim();
-
     if (code.length != 6) {
-      showError(context, '৬ সংখ্যার OTP দিন।');
+      showInfo(context, '৬ সংখ্যার OTP দিন।');
       return;
     }
 
     setState(() => busy = true);
-
     try {
       final credential = PhoneAuthProvider.credential(
         verificationId: widget.verificationId,
         smsCode: code,
       );
-
       await auth.signInWithCredential(credential);
-
       if (mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       setState(() => busy = false);
-      showError(context, e.message ?? 'OTP যাচাই ব্যর্থ হয়েছে।');
+      showInfo(context, e.message ?? 'OTP যাচাই ব্যর্থ হয়েছে।');
     }
   }
 
@@ -276,23 +248,18 @@ class _OTPScreenState extends State<OTPScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text('${widget.phoneNumber} নম্বরে পাঠানো OTP দিন'),
-            const SizedBox(height: 18),
             TextField(
               controller: controller,
               keyboardType: TextInputType.number,
               maxLength: 6,
               decoration: const InputDecoration(labelText: '6-digit OTP'),
             ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: busy ? null : verifyOtp,
-                style: FilledButton.styleFrom(backgroundColor: green),
-                child: busy
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('Verify & Continue'),
-              ),
+            FilledButton(
+              onPressed: busy ? null : verifyOtp,
+              style: FilledButton.styleFrom(backgroundColor: green),
+              child: busy
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : const Text('Verify & Continue'),
             ),
           ],
         ),
@@ -301,9 +268,76 @@ class _OTPScreenState extends State<OTPScreen> {
   }
 }
 
-// ============================================================
-// HOME SCREEN
-// ============================================================
+// PROFILE NAME AND PHOTO HELPERS
+
+class UserDisplayName extends StatelessWidget {
+  final String phone;
+  final String fallback;
+
+  const UserDisplayName({
+    super.key,
+    required this.phone,
+    required this.fallback,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (phone.isEmpty || phone == 'TalkWizApps user') {
+      return Text(fallback);
+    }
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: db.collection('publicUsers').doc(phoneKey(phone)).snapshots(),
+      builder: (context, snapshot) {
+        final name =
+            snapshot.data?.data()?['displayName']?.toString().trim();
+        return Text(
+          name != null && name.isNotEmpty ? name : fallback,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+      },
+    );
+  }
+}
+
+class UserAvatar extends StatelessWidget {
+  final String phone;
+  final double radius;
+
+  const UserAvatar({super.key, required this.phone, this.radius = 24});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget fallback() => CircleAvatar(
+          radius: radius,
+          backgroundColor: lightGreen,
+          child: Icon(Icons.person, color: green, size: radius),
+        );
+
+    if (phone.isEmpty || phone == 'TalkWizApps user') return fallback();
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: db.collection('publicUsers').doc(phoneKey(phone)).snapshots(),
+      builder: (context, snapshot) {
+        final encoded =
+            snapshot.data?.data()?['photoBase64']?.toString() ?? '';
+        if (encoded.isNotEmpty) {
+          try {
+            return CircleAvatar(
+              radius: radius,
+              backgroundColor: lightGreen,
+              backgroundImage: MemoryImage(base64Decode(encoded)),
+            );
+          } catch (_) {}
+        }
+        return fallback();
+      },
+    );
+  }
+}
+
+// HOME
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -327,10 +361,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> saveUserProfile() async {
     final user = auth.currentUser;
     final phone = user?.phoneNumber;
-
     if (user == null || phone == null) return;
 
     try {
+      final old = await db.collection('users').doc(user.uid).get();
+      final data = old.data() ?? {};
+
       await db.collection('users').doc(user.uid).set({
         'uid': user.uid,
         'phoneNumber': phone,
@@ -340,6 +376,8 @@ class _HomeScreenState extends State<HomeScreen> {
       await db.collection('publicUsers').doc(phoneKey(phone)).set({
         'uid': user.uid,
         'phoneNumber': phone,
+        if (data['displayName'] != null) 'displayName': data['displayName'],
+        if (data['photoBase64'] != null) 'photoBase64': data['photoBase64'],
       }, SetOptions(merge: true));
     } catch (e) {
       debugPrint('Profile save failed: $e');
@@ -363,10 +401,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final user = auth.currentUser;
-
-    if (user == null) {
-      return const PhoneLoginScreen();
-    }
+    if (user == null) return const PhoneLoginScreen();
 
     return Scaffold(
       appBar: AppBar(
@@ -385,9 +420,7 @@ class _HomeScreenState extends State<HomeScreen> {
               if (value == 'Profile') {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => const ProfileScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
                 );
               } else if (value == 'Logout') {
                 auth.signOut();
@@ -447,7 +480,6 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: openNewChat,
               backgroundColor: green,
               foregroundColor: Colors.white,
-              tooltip: 'New chat',
               child: const Icon(Icons.add_comment),
             )
           : null,
@@ -458,26 +490,10 @@ class _HomeScreenState extends State<HomeScreen> {
         type: BottomNavigationBarType.fixed,
         onTap: (index) => setState(() => currentIndex = index),
         items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.chat_bubble_outline),
-            activeIcon: Icon(Icons.chat),
-            label: 'Chats',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.circle_outlined),
-            activeIcon: Icon(Icons.update),
-            label: 'Updates',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.groups_outlined),
-            activeIcon: Icon(Icons.groups),
-            label: 'Communities',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.call_outlined),
-            activeIcon: Icon(Icons.call),
-            label: 'Calls',
-          ),
+          BottomNavigationBarItem(icon: Icon(Icons.chat), label: 'Chats'),
+          BottomNavigationBarItem(icon: Icon(Icons.update), label: 'Updates'),
+          BottomNavigationBarItem(icon: Icon(Icons.groups), label: 'Communities'),
+          BottomNavigationBarItem(icon: Icon(Icons.call), label: 'Calls'),
         ],
       ),
     );
@@ -486,43 +502,30 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget buildChats(String uid) {
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: InkWell(
-            onTap: openSearch,
-            borderRadius: BorderRadius.circular(24),
-            child: Container(
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: lightGreen,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.search, color: Colors.grey),
-                  SizedBox(width: 10),
-                  Text('Search chats or people'),
-                ],
-              ),
-            ),
+        ListTile(
+          leading: const Icon(Icons.search, color: green),
+          title: const Text('Search chats or people'),
+          onTap: openSearch,
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: ['All', 'Favourites ⭐️', 'Groups 👥'].map((filter) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: ChoiceChip(
+                  label: Text(filter),
+                  selected: selectedFilter == filter,
+                  selectedColor: green,
+                  labelStyle: TextStyle(
+                    color: selectedFilter == filter ? Colors.white : Colors.black,
+                  ),
+                  onSelected: (_) => setState(() => selectedFilter = filter),
+                ),
+              );
+            }).toList(),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                filterChip('All'),
-                const SizedBox(width: 8),
-                filterChip('Favourites ⭐️'),
-                const SizedBox(width: 8),
-                filterChip('Groups 👥'),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
         Expanded(
           child: selectedFilter == 'Groups 👥'
               ? const Center(child: Text('No groups yet'))
@@ -534,13 +537,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   builder: (context, snapshot) {
                     if (snapshot.hasError) {
                       return const Center(
-                        child: Text(
-                          'চ্যাট লোড করা যায়নি। Firestore Rules পরীক্ষা করুন।',
-                          textAlign: TextAlign.center,
-                        ),
+                        child: Text('চ্যাট লোড করা যায়নি। Firestore Rules পরীক্ষা করুন।'),
                       );
                     }
-
                     if (!snapshot.hasData) {
                       return const Center(
                         child: CircularProgressIndicator(color: green),
@@ -548,7 +547,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     }
 
                     final docs = snapshot.data!.docs.toList();
-
                     docs.sort((a, b) {
                       final at = a.data()['updatedAt'] as Timestamp?;
                       final bt = b.data()['updatedAt'] as Timestamp?;
@@ -558,11 +556,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     if (docs.isEmpty) {
                       return const Center(
-                        child: Text(
-                          'No chats yet.\nনিচের + বাটনে চাপ দিন।',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.grey),
-                        ),
+                        child: Text('No chats yet.\nনিচের + বাটনে চাপ দিন।'),
                       );
                     }
 
@@ -571,18 +565,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       itemBuilder: (context, index) {
                         final doc = docs[index];
                         final data = doc.data();
-                        final members =
-                            List<String>.from(data['members'] ?? []);
-
-                        final peerUid = members.firstWhere(
-                          (id) => id != uid,
-                          orElse: () => '',
-                        );
-
+                        final members = List<String>.from(data['members'] ?? []);
+                        final peerUid =
+                            members.firstWhere((id) => id != uid, orElse: () => '');
                         final phones = Map<String, dynamic>.from(
                           data['memberPhones'] ?? {},
                         );
-
                         final peerPhone =
                             phones[peerUid]?.toString() ?? 'TalkWizApps user';
 
@@ -598,11 +586,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                           trailing: data['pinnedText'] != null
-                              ? const Icon(
-                                  Icons.push_pin,
-                                  color: green,
-                                  size: 18,
-                                )
+                              ? const Icon(Icons.push_pin, color: green, size: 18)
                               : null,
                           onTap: peerUid.isEmpty
                               ? null
@@ -625,106 +609,9 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
   }
-
-  Widget filterChip(String label) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selectedFilter == label,
-      selectedColor: green,
-      backgroundColor: lightGreen,
-      labelStyle: TextStyle(
-        color: selectedFilter == label ? Colors.white : Colors.black87,
-      ),
-      onSelected: (_) => setState(() => selectedFilter = label),
-    );
-  }
 }
 
-// ============================================================
-// USER NAME AND AVATAR
-// ============================================================
-
-class UserDisplayName extends StatelessWidget {
-  final String phone;
-  final String fallback;
-
-  const UserDisplayName({
-    super.key,
-    required this.phone,
-    required this.fallback,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (phone.isEmpty || phone == 'TalkWizApps user') {
-      return Text(fallback);
-    }
-
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: db.collection('publicUsers').doc(phoneKey(phone)).snapshots(),
-      builder: (context, snapshot) {
-        final name = snapshot.data?.data()?['displayName']?.toString().trim();
-
-        return Text(
-          name != null && name.isNotEmpty ? name : fallback,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        );
-      },
-    );
-  }
-}
-
-class UserAvatar extends StatelessWidget {
-  final String phone;
-  final double radius;
-
-  const UserAvatar({
-    super.key,
-    required this.phone,
-    this.radius = 24,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (phone.isEmpty || phone == 'TalkWizApps user') {
-      return CircleAvatar(
-        radius: radius,
-        backgroundColor: lightGreen,
-        child: Icon(Icons.person, color: green, size: radius),
-      );
-    }
-
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: db.collection('publicUsers').doc(phoneKey(phone)).snapshots(),
-      builder: (context, snapshot) {
-        final encoded = snapshot.data?.data()?['photoBase64']?.toString();
-
-        if (encoded != null && encoded.isNotEmpty) {
-          try {
-            return CircleAvatar(
-              radius: radius,
-              backgroundColor: lightGreen,
-              backgroundImage: MemoryImage(base64Decode(encoded)),
-            );
-          } catch (e) {
-            debugPrint('Could not decode profile photo: $e');
-          }
-        }
-
-        return CircleAvatar(
-          radius: radius,
-          backgroundColor: lightGreen,
-          child: Icon(Icons.person, color: green, size: radius),
-        );
-      },
-    );
-  }
-}
-
-// ============================================================
 // NEW CHAT
-// ============================================================
 
 class NewChatScreen extends StatefulWidget {
   const NewChatScreen({super.key});
@@ -746,47 +633,34 @@ class _NewChatScreenState extends State<NewChatScreen> {
   Future<void> findUser() async {
     final phone = normalizePhone(controller.text);
     final me = auth.currentUser;
-
     if (me == null) return;
 
     if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
-      showError(context, 'সঠিক নম্বর দিন, যেমন +8801XXXXXXXXX');
+      showInfo(context, 'সঠিক নম্বর দিন, যেমন +8801XXXXXXXXX');
       return;
     }
-
     if (phone == me.phoneNumber) {
-      showError(context, 'নিজের নম্বরে চ্যাট শুরু করা যাবে না।');
+      showInfo(context, 'নিজের নম্বরে চ্যাট শুরু করা যাবে না।');
       return;
     }
 
     setState(() => busy = true);
-
     try {
       final result =
           await db.collection('publicUsers').doc(phoneKey(phone)).get();
 
       if (!result.exists) {
-        if (mounted) {
-          showError(
-            context,
-            'এই নম্বরে TalkWizApps অ্যাকাউন্ট পাওয়া যায়নি।',
-          );
-        }
+        if (mounted) showInfo(context, 'এই নম্বরে TalkWizApps অ্যাকাউন্ট পাওয়া যায়নি।');
         return;
       }
 
       final data = result.data()!;
-      final peerUid = data['uid'] as String?;
-      final peerPhone = data['phoneNumber'] as String? ?? phone;
-
-      if (peerUid == null || peerUid.isEmpty) {
-        throw Exception('User profile is incomplete');
-      }
+      final peerUid = data['uid']?.toString() ?? '';
+      final peerPhone = data['phoneNumber']?.toString() ?? phone;
+      if (peerUid.isEmpty) throw Exception('User profile is incomplete');
 
       final id = chatIdFor(me.uid, peerUid);
-      final chatRef = db.collection('chats').doc(id);
-
-      await chatRef.set({
+      await db.collection('chats').doc(id).set({
         'members': [me.uid, peerUid],
         'memberPhones': {
           me.uid: me.phoneNumber ?? '',
@@ -796,7 +670,6 @@ class _NewChatScreenState extends State<NewChatScreen> {
       }, SetOptions(merge: true));
 
       if (!mounted) return;
-
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -808,7 +681,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
         ),
       );
     } catch (e) {
-      if (mounted) showError(context, 'ব্যবহারকারী খোঁজা যায়নি: $e');
+      if (mounted) showInfo(context, 'ব্যবহারকারী খোঁজা যায়নি: $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -832,13 +705,9 @@ class _NewChatScreenState extends State<NewChatScreen> {
             TextField(
               controller: controller,
               keyboardType: TextInputType.phone,
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 labelText: 'Phone number with country code',
-                filled: true,
-                fillColor: lightGreen,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
+                border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 20),
@@ -858,9 +727,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
   }
 }
 
-// ============================================================
-// CHAT SCREEN AND MESSAGE ACTIONS
-// ============================================================
+// CHAT AND MESSAGE ACTIONS
 
 class ChatScreen extends StatefulWidget {
   final String chatId;
@@ -881,7 +748,6 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final controller = TextEditingController();
   bool busy = false;
-
   String? replyToId;
   String? replyToText;
 
@@ -897,24 +763,19 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> sendMessage() async {
     final text = controller.text.trim();
     final me = auth.currentUser;
-
     if (text.isEmpty || me == null || busy) return;
 
     setState(() => busy = true);
     controller.clear();
-
     final oldReplyId = replyToId;
     final oldReplyText = replyToText;
-
     setState(() {
       replyToId = null;
       replyToText = null;
     });
 
     try {
-      final chatRef = db.collection('chats').doc(widget.chatId);
-
-      await chatRef.set({
+      await db.collection('chats').doc(widget.chatId).set({
         'members': [me.uid, widget.peerUid],
         'memberPhones': {
           me.uid: me.phoneNumber ?? '',
@@ -928,362 +789,104 @@ class _ChatScreenState extends State<ChatScreen> {
         'senderId': me.uid,
         'text': text,
         'createdAt': FieldValue.serverTimestamp(),
+        'reactions': <String, dynamic>{},
+        'deletedFor': <String>[],
+        'isDeleted': false,
+        'edited': false,
         if (oldReplyId != null) 'replyToId': oldReplyId,
         if (oldReplyText != null) 'replyToText': oldReplyText,
       });
     } catch (e) {
       controller.text = text;
-
       if (mounted) {
         setState(() {
           replyToId = oldReplyId;
           replyToText = oldReplyText;
         });
-        showError(context, 'মেসেজ পাঠানো যায়নি: $e');
+        showInfo(context, 'মেসেজ পাঠানো যায়নি: $e');
       }
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
-  Future<void> addReaction(String messageId, String emoji) async {
+  Future<void> addReaction(String id, String emoji) async {
     final uid = auth.currentUser?.uid;
     if (uid == null) return;
-
     try {
-      await messagesRef.doc(messageId).update({
-        'reactions.$uid': emoji,
-      });
+      await messagesRef.doc(id).update({'reactions.$uid': emoji});
     } catch (e) {
-      if (mounted) showError(context, 'Reaction দেওয়া যায়নি: $e');
+      if (mounted) showInfo(context, 'Reaction দেওয়া যায়নি: $e');
     }
   }
 
-  Future<void> openMessageMenu(
+  Future<void> deleteMessage(
     String messageId,
     Map<String, dynamic> data,
     bool mine,
   ) async {
-    final text = data['text']?.toString() ?? '';
-
-    await showModalBottomSheet<void>(
+    final choice = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 42,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: ['❤️', '😂', '😮', '😢', '😡', '👍'].map((emoji) {
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(25),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      addReaction(messageId, emoji);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(5),
-                      child: Text(emoji, style: const TextStyle(fontSize: 27)),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 12),
-              Divider(color: Colors.grey.shade200),
-              Row(
-                children: [
-                  Expanded(
-                    child: _action(
-                      Icons.reply_rounded,
-                      'Reply',
-                      () {
-                        Navigator.pop(sheetContext);
-                        setState(() {
-                          replyToId = messageId;
-                          replyToText = text;
-                        });
-                      },
-                    ),
-                  ),
-                  Expanded(
-                    child: _action(
-                      Icons.copy_rounded,
-                      'Copy',
-                      () async {
-                        Navigator.pop(sheetContext);
-                        await Clipboard.setData(ClipboardData(text: text));
-                        if (mounted) {
-                          showError(context, 'মেসেজ কপি হয়েছে।');
-                        }
-                      },
-                    ),
-                  ),
-                  Expanded(
-                    child: _action(
-                      Icons.delete_outline_rounded,
-                      'Delete',
-                      () {
-                        Navigator.pop(sheetContext);
-                        deleteMessage(messageId, mine);
-                      },
-                      color: Colors.red,
-                    ),
-                  ),
-                  Expanded(
-                    child: _action(
-                      Icons.more_horiz_rounded,
-                      'More',
-                      () {
-                        Navigator.pop(sheetContext);
-                        openMoreMenu(messageId, text, mine);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _action(
-    IconData icon,
-    String label,
-    VoidCallback onTap, {
-    Color color = green,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: Wrap(
           children: [
-            Icon(icon, color: color, size: 26),
-            const SizedBox(height: 7),
-            Text(label, style: TextStyle(color: color, fontSize: 12)),
+            const ListTile(
+              title: Text('মেসেজ মুছুন', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Delete for me'),
+              subtitle: const Text('শুধু আপনার চ্যাট থেকে লুকানো হবে'),
+              onTap: () => Navigator.pop(sheetContext, 'me'),
+            ),
+            if (mine)
+              ListTile(
+                leading: const Icon(Icons.delete_forever, color: Colors.red),
+                title: const Text('Delete for everyone'),
+                subtitle: const Text('দুই পক্ষের কাছেই মুছে ফেলা দেখাবে'),
+                onTap: () => Navigator.pop(sheetContext, 'everyone'),
+              ),
+            ListTile(
+              leading: const Icon(Icons.close),
+              title: const Text('Cancel'),
+              onTap: () => Navigator.pop(sheetContext),
+            ),
           ],
         ),
       ),
     );
-  }
 
-  Future<void> openMoreMenu(
-    String messageId,
-    String text,
-    bool mine,
-  ) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 42,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'More options',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: lightGreen,
-                  child: Icon(Icons.push_pin, color: green),
-                ),
-                title: const Text('Pin'),
-                subtitle: const Text('চ্যাটের ওপরে রাখুন'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  pinMessage(messageId, text);
-                },
-              ),
-              if (mine)
-                ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: lightGreen,
-                    child: Icon(Icons.edit, color: green),
-                  ),
-                  title: const Text('Edit'),
-                  subtitle: const Text('নিজের মেসেজ সম্পাদনা করুন'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    editMessage(messageId, text);
-                  },
-                ),
-              ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: lightGreen,
-                  child: Icon(Icons.forward, color: green),
-                ),
-                title: const Text('Forward'),
-                subtitle: const Text('অন্য চ্যাটে পাঠান'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ForwardMessageScreen(
-                        messageText: text,
-                        sourceChatId: widget.chatId,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> pinMessage(String messageId, String text) async {
-    try {
-      await db.collection('chats').doc(widget.chatId).set({
-        'pinnedMessageId': messageId,
-        'pinnedText': text,
-        'pinnedBy': auth.currentUser?.uid,
-        'pinnedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-
-      await messagesRef.doc(messageId).update({'isPinned': true});
-
-      if (mounted) showError(context, 'মেসেজ পিন করা হয়েছে।');
-    } catch (e) {
-      if (mounted) showError(context, 'Pin করা যায়নি: $e');
-    }
-  }
-
-  Future<void> editMessage(String messageId, String oldText) async {
-    final editController = TextEditingController(text: oldText);
-
-    final updatedText = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Edit message'),
-        content: TextField(
-          controller: editController,
-          autofocus: true,
-          maxLines: 5,
-          decoration: const InputDecoration(
-            hintText: 'মেসেজ লিখুন',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: green),
-            onPressed: () {
-              final value = editController.text.trim();
-              if (value.isNotEmpty) {
-                Navigator.pop(dialogContext, value);
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-
-    editController.dispose();
-
-    if (updatedText == null || updatedText == oldText) return;
+    if (choice == null) return;
+    final uid = auth.currentUser?.uid;
+    if (uid == null) return;
 
     try {
-      final chatRef = db.collection('chats').doc(widget.chatId);
-      final messageRef = messagesRef.doc(messageId);
+      final ref = messagesRef.doc(messageId);
 
-      await messageRef.update({
-        'text': updatedText,
-        'edited': true,
-        'editedAt': FieldValue.serverTimestamp(),
+      if (choice == 'me') {
+        await ref.update({
+          'deletedFor': FieldValue.arrayUnion([uid]),
+        });
+        if (mounted) showInfo(context, 'আপনার চ্যাট থেকে মেসেজটি লুকানো হয়েছে।');
+        return;
+      }
+
+      if (!mine) {
+        if (mounted) showInfo(context, 'অন্যের মেসেজ সবার জন্য মুছতে পারবেন না।');
+        return;
+      }
+
+      await ref.update({
+        'isDeleted': true,
+        'text': 'This message was deleted',
+        'deletedAt': FieldValue.serverTimestamp(),
+        'edited': false,
+        'reactions': <String, dynamic>{},
+        'replyToText': FieldValue.delete(),
       });
 
-      final chat = await chatRef.get();
-      final chatData = chat.data() ?? {};
-
-      if (chatData['lastMessage'] == oldText) {
-        await chatRef.update({'lastMessage': updatedText});
-      }
-
-      if (chatData['pinnedMessageId'] == messageId) {
-        await chatRef.update({'pinnedText': updatedText});
-      }
-
-      if (mounted) showError(context, 'মেসেজ সম্পাদনা হয়েছে।');
-    } catch (e) {
-      if (mounted) showError(context, 'Edit করা যায়নি: $e');
-    }
-  }
-
-  Future<void> deleteMessage(String messageId, bool mine) async {
-    if (!mine) {
-      showError(context, 'এখন শুধু নিজের মেসেজ মুছতে পারবেন।');
-      return;
-    }
-
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('মেসেজ মুছবেন?'),
-        content: const Text('এই মেসেজটি মুছে ফেলতে চান?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm != true) return;
-
-    try {
       final chatRef = db.collection('chats').doc(widget.chatId);
       final chat = await chatRef.get();
-
-      await messagesRef.doc(messageId).delete();
-
       final chatData = chat.data() ?? {};
 
       if (chatData['pinnedMessageId'] == messageId) {
@@ -1295,10 +898,185 @@ class _ChatScreenState extends State<ChatScreen> {
         });
       }
 
-      if (mounted) showError(context, 'মেসেজ মুছে ফেলা হয়েছে।');
+      if (chatData['lastMessage'] == data['text']) {
+        await chatRef.update({'lastMessage': 'This message was deleted'});
+      }
+
+      if (mounted) showInfo(context, 'মেসেজটি সবার জন্য মুছে ফেলা হয়েছে।');
     } catch (e) {
-      if (mounted) showError(context, 'মেসেজ মুছতে সমস্যা হয়েছে: $e');
+      if (mounted) showInfo(context, 'মেসেজ মুছতে সমস্যা হয়েছে: $e');
     }
+  }
+
+  Future<void> pinMessage(String id, String text) async {
+    try {
+      await db.collection('chats').doc(widget.chatId).set({
+        'pinnedMessageId': id,
+        'pinnedText': text,
+        'pinnedBy': auth.currentUser?.uid,
+        'pinnedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      await messagesRef.doc(id).update({
+        'isPinned': true,
+        'pinnedBy': auth.currentUser?.uid,
+        'pinnedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) showInfo(context, 'মেসেজ পিন করা হয়েছে।');
+    } catch (e) {
+      if (mounted) showInfo(context, 'Pin করা যায়নি: $e');
+    }
+  }
+
+  Future<void> editMessage(String id, String oldText) async {
+    final editController = TextEditingController(text: oldText);
+    final updatedText = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit message'),
+        content: TextField(
+          controller: editController,
+          autofocus: true,
+          maxLines: 5,
+          decoration: const InputDecoration(hintText: 'মেসেজ লিখুন'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = editController.text.trim();
+              if (value.isNotEmpty) Navigator.pop(dialogContext, value);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    editController.dispose();
+
+    if (updatedText == null || updatedText == oldText) return;
+
+    try {
+      await messagesRef.doc(id).update({
+        'text': updatedText,
+        'edited': true,
+        'editedAt': FieldValue.serverTimestamp(),
+      });
+
+      final chatRef = db.collection('chats').doc(widget.chatId);
+      final chat = await chatRef.get();
+      final data = chat.data() ?? {};
+
+      if (data['lastMessage'] == oldText) {
+        await chatRef.update({'lastMessage': updatedText});
+      }
+      if (data['pinnedMessageId'] == id) {
+        await chatRef.update({'pinnedText': updatedText});
+      }
+      if (mounted) showInfo(context, 'মেসেজ সম্পাদনা হয়েছে।');
+    } catch (e) {
+      if (mounted) showInfo(context, 'Edit করা যায়নি: $e');
+    }
+  }
+
+  Future<void> openMessageMenu(
+    String id,
+    Map<String, dynamic> data,
+    bool mine,
+  ) async {
+    if (data['isDeleted'] == true) return;
+
+    final text = data['text']?.toString() ?? '';
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceAround,
+                spacing: 12,
+                children: ['❤️', '😂', '😮', '😢', '😡', '👍'].map((emoji) {
+                  return TextButton(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      addReaction(id, emoji);
+                    },
+                    child: Text(emoji, style: const TextStyle(fontSize: 25)),
+                  );
+                }).toList(),
+              ),
+              const Divider(),
+              Wrap(
+                alignment: WrapAlignment.spaceAround,
+                children: [
+                  _action(Icons.reply, 'Reply', () {
+                    Navigator.pop(sheetContext);
+                    setState(() {
+                      replyToId = id;
+                      replyToText = text;
+                    });
+                  }),
+                  _action(Icons.copy, 'Copy', () async {
+                    Navigator.pop(sheetContext);
+                    await Clipboard.setData(ClipboardData(text: text));
+                    if (mounted) showInfo(context, 'মেসেজ কপি হয়েছে।');
+                  }),
+                  _action(Icons.delete_outline, 'Delete', () {
+                    Navigator.pop(sheetContext);
+                    deleteMessage(id, data, mine);
+                  }),
+                  _action(Icons.push_pin, 'Pin', () {
+                    Navigator.pop(sheetContext);
+                    pinMessage(id, text);
+                  }),
+                  if (mine)
+                    _action(Icons.edit, 'Edit', () {
+                      Navigator.pop(sheetContext);
+                      editMessage(id, text);
+                    }),
+                  _action(Icons.forward, 'Forward', () {
+                    Navigator.pop(sheetContext);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ForwardMessageScreen(
+                          messageText: text,
+                          sourceChatId: widget.chatId,
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _action(IconData icon, String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: green),
+            const SizedBox(height: 4),
+            Text(label, style: const TextStyle(fontSize: 12)),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -1322,54 +1100,38 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: () => showInfo(context, 'Audio call'),
+            onPressed: () => showInfo(context, 'Audio call পরে যোগ করা হবে।'),
             icon: const Icon(Icons.call),
           ),
           IconButton(
-            onPressed: () => showInfo(context, 'Video call'),
+            onPressed: () => showInfo(context, 'Video call পরে যোগ করা হবে।'),
             icon: const Icon(Icons.videocam),
           ),
         ],
       ),
       body: Column(
         children: [
-          // Pinned message banner
           StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
             stream: chatRef.snapshots(),
             builder: (context, snapshot) {
               final data = snapshot.data?.data();
               final pinnedText = data?['pinnedText']?.toString();
-
               if (pinnedText == null || pinnedText.isEmpty) {
                 return const SizedBox.shrink();
               }
-
               return Container(
                 width: double.infinity,
                 color: lightGreen,
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(10),
                 child: Row(
                   children: [
                     const Icon(Icons.push_pin, color: green),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Pinned message',
-                            style: TextStyle(
-                              color: green,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
-                          Text(
-                            pinnedText,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+                      child: Text(
+                        'Pinned: $pinnedText',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
@@ -1385,27 +1147,25 @@ class _ChatScreenState extends State<ChatScreen> {
                     builder: (context, snapshot) {
                       if (snapshot.hasError) {
                         return const Center(
-                          child: Text(
-                            'মেসেজ লোড করা যায়নি। Firestore Rules পরীক্ষা করুন।',
-                            textAlign: TextAlign.center,
-                          ),
+                          child: Text('মেসেজ লোড হয়নি। Firestore Rules পরীক্ষা করুন।'),
                         );
                       }
-
                       if (!snapshot.hasData) {
                         return const Center(
                           child: CircularProgressIndicator(color: green),
                         );
                       }
 
-                      final docs = snapshot.data!.docs;
+                      final docs = snapshot.data!.docs.where((doc) {
+                        final data = doc.data();
+                        final deletedFor =
+                            List<String>.from(data['deletedFor'] ?? []);
+                        return !deletedFor.contains(me.uid);
+                      }).toList();
 
                       if (docs.isEmpty) {
                         return const Center(
-                          child: Text(
-                            'Your conversation starts here.',
-                            style: TextStyle(color: Colors.grey),
-                          ),
+                          child: Text('Your conversation starts here.'),
                         );
                       }
 
@@ -1416,6 +1176,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           final doc = docs[index];
                           final data = doc.data();
                           final mine = data['senderId'] == me.uid;
+                          final deleted = data['isDeleted'] == true;
                           final text = data['text']?.toString() ?? '';
                           final reactions = Map<String, dynamic>.from(
                             data['reactions'] ?? {},
@@ -1433,17 +1194,10 @@ class _ChatScreenState extends State<ChatScreen> {
                               child: Container(
                                 margin: const EdgeInsets.symmetric(vertical: 5),
                                 padding: const EdgeInsets.all(11),
-                                constraints: const BoxConstraints(
-                                  maxWidth: 300,
-                                ),
+                                constraints: const BoxConstraints(maxWidth: 300),
                                 decoration: BoxDecoration(
                                   color: mine ? lightGreen : Colors.grey.shade100,
-                                  borderRadius: BorderRadius.only(
-                                    topLeft: const Radius.circular(16),
-                                    topRight: const Radius.circular(16),
-                                    bottomLeft: Radius.circular(mine ? 16 : 4),
-                                    bottomRight: Radius.circular(mine ? 4 : 16),
-                                  ),
+                                  borderRadius: BorderRadius.circular(15),
                                   border: pinned
                                       ? Border.all(color: green, width: 1.4)
                                       : null,
@@ -1452,7 +1206,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    if (replyText != null)
+                                    if (!deleted && replyText != null)
                                       Container(
                                         width: double.infinity,
                                         margin: const EdgeInsets.only(bottom: 8),
@@ -1460,12 +1214,6 @@ class _ChatScreenState extends State<ChatScreen> {
                                         decoration: BoxDecoration(
                                           color: Colors.white,
                                           borderRadius: BorderRadius.circular(8),
-                                          border: const Border(
-                                            left: BorderSide(
-                                              color: green,
-                                              width: 3,
-                                            ),
-                                          ),
                                         ),
                                         child: Text(
                                           replyText,
@@ -1479,30 +1227,29 @@ class _ChatScreenState extends State<ChatScreen> {
                                       ),
                                     Text(
                                       text,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 15,
                                         height: 1.35,
+                                        color: deleted ? Colors.grey : Colors.black,
+                                        fontStyle: deleted ? FontStyle.italic : FontStyle.normal,
                                       ),
                                     ),
-                                    if (data['edited'] == true)
-                                      const Padding(
-                                        padding: EdgeInsets.only(top: 4),
-                                        child: Text(
-                                          'edited',
-                                          style: TextStyle(
-                                            color: Colors.grey,
-                                            fontSize: 10,
-                                          ),
+                                    if (!deleted && data['edited'] == true)
+                                      const Text(
+                                        'edited',
+                                        style: TextStyle(
+                                          color: Colors.grey,
+                                          fontSize: 10,
                                         ),
                                       ),
-                                    if (reactions.isNotEmpty)
+                                    if (!deleted && reactions.isNotEmpty)
                                       Padding(
                                         padding: const EdgeInsets.only(top: 5),
                                         child: Wrap(
                                           spacing: 4,
-                                          children: reactions.entries.map((entry) {
+                                          children: reactions.values.map((value) {
                                             return Text(
-                                              entry.value.toString(),
+                                              value.toString(),
                                               style: const TextStyle(fontSize: 17),
                                             );
                                           }).toList(),
@@ -1518,17 +1265,13 @@ class _ChatScreenState extends State<ChatScreen> {
                     },
                   ),
           ),
-
           if (replyToText != null)
             Container(
               margin: const EdgeInsets.fromLTRB(10, 0, 10, 6),
               padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 color: lightGreen,
-                borderRadius: BorderRadius.circular(12),
-                border: const Border(
-                  left: BorderSide(color: green, width: 4),
-                ),
+                border: Border(left: BorderSide(color: green, width: 4)),
               ),
               child: Row(
                 children: [
@@ -1551,7 +1294,6 @@ class _ChatScreenState extends State<ChatScreen> {
                 ],
               ),
             ),
-
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
@@ -1597,9 +1339,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
-// ============================================================
 // FORWARD MESSAGE
-// ============================================================
 
 class ForwardMessageScreen extends StatelessWidget {
   final String messageText;
@@ -1621,17 +1361,20 @@ class ForwardMessageScreen extends StatelessWidget {
     if (me == null) return;
 
     if (chatId == sourceChatId) {
-      showError(context, 'একই চ্যাটে Forward করা যাবে না।');
+      showInfo(context, 'একই চ্যাটে Forward করা যাবে না।');
       return;
     }
 
     try {
       final chatRef = db.collection('chats').doc(chatId);
-
       await chatRef.collection('messages').add({
         'senderId': me.uid,
         'text': messageText,
         'createdAt': FieldValue.serverTimestamp(),
+        'reactions': <String, dynamic>{},
+        'deletedFor': <String>[],
+        'isDeleted': false,
+        'edited': false,
         'forwarded': true,
       });
 
@@ -1641,7 +1384,6 @@ class ForwardMessageScreen extends StatelessWidget {
       }, SetOptions(merge: true));
 
       if (!context.mounted) return;
-
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -1653,64 +1395,40 @@ class ForwardMessageScreen extends StatelessWidget {
         ),
       );
     } catch (e) {
-      if (context.mounted) {
-        showError(context, 'Forward করা যায়নি: $e');
-      }
+      if (context.mounted) showInfo(context, 'Forward করা যায়নি: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final uid = auth.currentUser?.uid;
-
     if (uid == null) {
-      return const Scaffold(
-        body: Center(child: Text('Please log in again')),
-      );
+      return const Scaffold(body: Center(child: Text('Please log in again')));
     }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Forward message')),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: db
-            .collection('chats')
-            .where('members', arrayContains: uid)
-            .snapshots(),
+        stream: db.collection('chats').where('members', arrayContains: uid).snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return const Center(
-              child: Text('চ্যাট লোড করা যায়নি। Rules পরীক্ষা করুন।'),
-            );
+            return const Center(child: Text('চ্যাট লোড করা যায়নি। Rules পরীক্ষা করুন।'));
           }
-
           if (!snapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(color: green),
-            );
+            return const Center(child: CircularProgressIndicator(color: green));
           }
 
-          final docs = snapshot.data!.docs
-              .where((doc) => doc.id != sourceChatId)
-              .toList();
-
+          final docs = snapshot.data!.docs.where((d) => d.id != sourceChatId).toList();
           if (docs.isEmpty) {
-            return const Center(
-              child: Text('Forward করার মতো অন্য কোনো চ্যাট নেই।'),
-            );
+            return const Center(child: Text('Forward করার মতো অন্য কোনো চ্যাট নেই।'));
           }
 
           return ListView(
             children: docs.map((doc) {
               final data = doc.data();
               final members = List<String>.from(data['members'] ?? []);
-              final peer = members.firstWhere(
-                (id) => id != uid,
-                orElse: () => '',
-              );
-
-              final phones = Map<String, dynamic>.from(
-                data['memberPhones'] ?? {},
-              );
+              final peer = members.firstWhere((id) => id != uid, orElse: () => '');
+              final phones = Map<String, dynamic>.from(data['memberPhones'] ?? {});
               final phone = phones[peer]?.toString() ?? 'TalkWizApps user';
 
               return ListTile(
@@ -1720,12 +1438,7 @@ class ForwardMessageScreen extends StatelessWidget {
                 trailing: const Icon(Icons.forward, color: green),
                 onTap: peer.isEmpty
                     ? null
-                    : () => forwardToChat(
-                          context,
-                          doc.id,
-                          peer,
-                          phone,
-                        ),
+                    : () => forwardToChat(context, doc.id, peer, phone),
               );
             }).toList(),
           );
@@ -1735,9 +1448,7 @@ class ForwardMessageScreen extends StatelessWidget {
   }
 }
 
-// ============================================================
 // SEARCH
-// ============================================================
 
 class SearchScreen extends StatelessWidget {
   const SearchScreen({super.key});
@@ -1745,50 +1456,29 @@ class SearchScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final uid = auth.currentUser?.uid;
-
     if (uid == null) {
-      return const Scaffold(
-        body: Center(child: Text('Please log in again')),
-      );
+      return const Scaffold(body: Center(child: Text('Please log in again')));
     }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Search chats')),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: db
-            .collection('chats')
-            .where('members', arrayContains: uid)
-            .snapshots(),
+        stream: db.collection('chats').where('members', arrayContains: uid).snapshots(),
         builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Center(child: Text('Search unavailable'));
-          }
-
+          if (snapshot.hasError) return const Center(child: Text('Search unavailable'));
           if (!snapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(color: green),
-            );
+            return const Center(child: CircularProgressIndicator(color: green));
           }
 
           final docs = snapshot.data!.docs;
-
-          if (docs.isEmpty) {
-            return const Center(child: Text('No chats yet'));
-          }
+          if (docs.isEmpty) return const Center(child: Text('No chats yet'));
 
           return ListView(
             children: docs.map((doc) {
               final data = doc.data();
               final members = List<String>.from(data['members'] ?? []);
-
-              final peer = members.firstWhere(
-                (id) => id != uid,
-                orElse: () => '',
-              );
-
-              final phones = Map<String, dynamic>.from(
-                data['memberPhones'] ?? {},
-              );
+              final peer = members.firstWhere((id) => id != uid, orElse: () => '');
+              final phones = Map<String, dynamic>.from(data['memberPhones'] ?? {});
               final phone = phones[peer]?.toString() ?? 'TalkWizApps user';
 
               return ListTile(
@@ -1816,9 +1506,7 @@ class SearchScreen extends StatelessWidget {
   }
 }
 
-// ============================================================
 // PROFILE
-// ============================================================
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -1850,24 +1538,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> loadProfile() async {
     final user = auth.currentUser;
-
     if (user == null) {
       if (mounted) setState(() => loading = false);
       return;
     }
 
     phone = user.phoneNumber ?? '';
-
     try {
       final doc = await db.collection('users').doc(user.uid).get();
       final data = doc.data() ?? {};
-
       nameController.text = data['displayName']?.toString() ?? '';
       photoBase64 = data['photoBase64']?.toString() ?? '';
     } catch (e) {
       debugPrint('Profile load failed: $e');
     }
-
     if (mounted) setState(() => loading = false);
   }
 
@@ -1879,42 +1563,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
         maxHeight: 256,
         imageQuality: 40,
       );
-
       if (file == null) return;
 
       final bytes = await file.readAsBytes();
-
       if (bytes.length > 150 * 1024) {
-        if (mounted) {
-          showError(context, 'ছবিটি বড়। আরও ছোট ছবি নির্বাচন করুন।');
-        }
+        if (mounted) showInfo(context, 'ছবিটি বড়। আরও ছোট ছবি নির্বাচন করুন।');
         return;
       }
-
       if (mounted) setState(() => photoBase64 = base64Encode(bytes));
     } catch (e) {
-      if (mounted) showError(context, 'ছবি নির্বাচন করা যায়নি: $e');
+      if (mounted) showInfo(context, 'ছবি নির্বাচন করা যায়নি: $e');
     }
   }
 
   Future<void> saveProfile() async {
     final user = auth.currentUser;
     final name = nameController.text.trim();
-
     if (user == null) return;
-
     if (name.isEmpty) {
-      showError(context, 'আপনার নাম লিখুন।');
+      showInfo(context, 'আপনার নাম লিখুন।');
       return;
     }
-
     if (name.length > 50) {
-      showError(context, 'নাম সর্বোচ্চ ৫০ অক্ষরের হতে পারবে।');
+      showInfo(context, 'নাম সর্বোচ্চ ৫০ অক্ষরের হতে পারবে।');
       return;
     }
 
     setState(() => saving = true);
-
     try {
       final profile = <String, dynamic>{
         'uid': user.uid,
@@ -1939,11 +1614,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
 
       if (!mounted) return;
-
-      showError(context, 'প্রোফাইল সেভ হয়েছে।');
+      showInfo(context, 'প্রোফাইল সেভ হয়েছে।');
       Navigator.pop(context);
     } catch (e) {
-      if (mounted) showError(context, 'প্রোফাইল সেভ করা যায়নি: $e');
+      if (mounted) showInfo(context, 'প্রোফাইল সেভ করা যায়নি: $e');
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -1952,7 +1626,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     ImageProvider? photo;
-
     if (photoBase64.isNotEmpty) {
       try {
         photo = MemoryImage(base64Decode(photoBase64));
@@ -1997,35 +1670,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   controller: nameController,
                   maxLength: 50,
                   textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
+                  decoration: const InputDecoration(
                     labelText: 'আপনার নাম',
-                    prefixIcon: const Icon(Icons.person, color: green),
-                    filled: true,
-                    fillColor: lightGreen,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
+                    prefixIcon: Icon(Icons.person, color: green),
+                    border: OutlineInputBorder(),
                   ),
                 ),
-                const Text(
-                  'ফোন নম্বর',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
+                const Text('ফোন নম্বর', style: TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
-                Text(
-                  phone.isEmpty ? 'নম্বর পাওয়া যায়নি' : phone,
-                  style: const TextStyle(color: Colors.grey),
-                ),
+                Text(phone.isEmpty ? 'নম্বর পাওয়া যায়নি' : phone),
                 const SizedBox(height: 24),
-                SizedBox(
-                  height: 48,
-                  child: FilledButton(
-                    onPressed: saving ? null : saveProfile,
-                    style: FilledButton.styleFrom(backgroundColor: green),
-                    child: saving
-                        ? const CircularProgressIndicator(color: Colors.white)
-                        : const Text('Save Profile'),
-                  ),
+                FilledButton(
+                  onPressed: saving ? null : saveProfile,
+                  style: FilledButton.styleFrom(backgroundColor: green),
+                  child: saving
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : const Text('Save Profile'),
                 ),
               ],
             ),
@@ -2033,9 +1693,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-// ============================================================
 // UPDATES
-// ============================================================
 
 class UpdatesScreen extends StatelessWidget {
   const UpdatesScreen({super.key});
@@ -2045,10 +1703,7 @@ class UpdatesScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: const [
-        Text(
-          'Status updates',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-        ),
+        Text('Status updates', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         SizedBox(height: 12),
         ListTile(
           leading: CircleAvatar(
@@ -2063,9 +1718,7 @@ class UpdatesScreen extends StatelessWidget {
   }
 }
 
-// ============================================================
 // COMMUNITIES
-// ============================================================
 
 class CommunitiesScreen extends StatelessWidget {
   const CommunitiesScreen({super.key});
@@ -2078,15 +1731,12 @@ class CommunitiesScreen extends StatelessWidget {
         children: [
           const Icon(Icons.groups, size: 64, color: green),
           const SizedBox(height: 12),
-          const Text(
-            'Communities',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-          ),
+          const Text('Communities', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           const Text('Group features will be added later.'),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: () => showInfo(context, 'New community'),
+            onPressed: () => showInfo(context, 'New community পরে যোগ করা হবে।'),
             icon: const Icon(Icons.add),
             label: const Text('New community'),
             style: FilledButton.styleFrom(backgroundColor: green),
@@ -2097,9 +1747,7 @@ class CommunitiesScreen extends StatelessWidget {
   }
 }
 
-// ============================================================
 // CALLS
-// ============================================================
 
 class CallsScreen extends StatelessWidget {
   const CallsScreen({super.key});
@@ -2119,9 +1767,7 @@ class CallsScreen extends StatelessWidget {
   }
 }
 
-// ============================================================
 // SETTINGS / INFO
-// ============================================================
 
 class InfoScreen extends StatelessWidget {
   final String title;
@@ -2149,10 +1795,7 @@ class InfoScreen extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               Text(message, textAlign: TextAlign.center),
